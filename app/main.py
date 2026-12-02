@@ -27,6 +27,7 @@ CONTENT_SECURITY_POLICY = "; ".join(
         "img-src 'self' data:",
         "font-src 'self'",
         "connect-src 'self'",
+        "worker-src 'self'",
         "object-src 'none'",
         "base-uri 'self'",
         "frame-ancestors 'none'",
@@ -56,6 +57,11 @@ async def add_security_headers(request: Request, call_next):
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
     return templates.TemplateResponse("index.html", {"request": request})
+
+
+@app.get("/import", response_class=HTMLResponse)
+async def import_pdfs(request: Request):
+    return templates.TemplateResponse("import.html", {"request": request})
 
 
 @app.get("/help", response_class=HTMLResponse)

@@ -1,5 +1,5 @@
 /**
- * Turn New World Scheduler printouts into an Hourglass JSON export.
+ * Turn New World Scheduler printouts into an Hourglass JSON transfer file.
  *
  * Two PDF layouts are recognized:
  *   - S-21, Congregation's Publisher Record (monthly field service grid)
@@ -338,18 +338,18 @@
     return pub;
   }
 
-  function readFieldLine(pub, line) {
-    const left = line.items.filter(item => item.x < 310);
-    const right = line.items.filter(item => item.x >= 310);
-    const pairs = [readPair(left), readPair(right)].filter(Boolean);
-
-    if (!pairs.length && left.length === 1 && CITY_RE.test(left[0].text) && pub.address1 && !pub.city) {
-      applyCity(pub, left[0].text);
-      return;
-    }
-
-    for (const pair of pairs) applyField(pub, pair.label, pair.value);
+function readFieldLine(pub, line) {
+  let left = line.items.filter(item => item.x < 310);
+  const right = line.items.filter(item => item.x >= 310);
+  // The city/state line sits under Address with no label of its own.
+  if (left.length === 1 && CITY_RE.test(left[0].text) && pub.address1 && !pub.city) {
+    applyCity(pub, left[0].text);
+    left = [];
   }
+  for (const pair of [readPair(left), readPair(right)]) {
+    if (pair) applyField(pub, pair.label, pair.value);
+  }
+}
 
   function readPair(items) {
     if (!items.length) return null;
@@ -473,12 +473,18 @@
     return person;
   }
 
-  function nameKey(pub) {
-    const last = (pub.lastname || '').toLowerCase().replace(/[^a-z]/g, '');
-    const first = (pub.firstname || '').toLowerCase().replace(/[^a-z]/g, '');
-    if (!last && !first) return '';
-    return `${last}|${first}`;
-  }
+function nameKey(pub) {
+  const last = (pub.lastname || '').toLowerCase().replace(/[^a-z]/g, '');
+  const first = (pub.firstname || '').toLowerCase().replace(/[^a-z]/g, '');
+  if (!last && !first) return '';
+  return `${last}|${first}`;
+}
+
+function familyKey(member) {
+  return [member.lastname, member.suffix, member.firstname, member.birth]
+    .map(part => (part || '').toLowerCase().replace(/[^a-z0-9]/g, ''))
+    .join('|');
+}
 
   function prefer(target, source, field) {
     const value = source[field];
@@ -565,7 +571,8 @@
       pub.reports.push(...part.reports);
       pub.warnings.push(...part.warnings);
       for (const member of part.familyMembers) {
-        if (!pub.familyMembers.some(existing => nameKey(existing) === nameKey(member))) pub.familyMembers.push(member);
+        const key = familyKey(member);
+        if (!pub.familyMembers.some(existing => familyKey(existing) === key)) pub.familyMembers.push(member);
       }
       for (const contact of part.emergencyContacts) {
         if (!pub.emergencyContacts.some(existing => existing.name === contact.name)) pub.emergencyContacts.push(contact);
@@ -595,9 +602,6 @@
         ? parseS21(page.items, page.fileName)
         : parsePerson(page.items, page.fileName);
       if (partial.congregationName && !congregationName) congregationName = partial.congregationName;
-      else if (partial.congregationName && congregationName && partial.congregationName !== congregationName) {
-        warnings.push(`The PDFs name more than one congregation ("${congregationName}" and "${partial.congregationName}").`);
-      }
       let key = nameKey(partial);
       if (!key) {
         anonymous += 1;
@@ -607,12 +611,8 @@
       groups.get(key).push(partial);
     }
 
-    const publishers = [];
-    for (const partials of groups.values()) {
-      const pub = mergePartials(partials);
-      warnings.push(...pub.warnings);
-      publishers.push(pub);
-    }
+const publishers = [];
+  for (const partials of groups.values()) publishers.push(mergePartials(partials));
     publishers.sort((a, b) => `${a.lastname} ${a.firstname}`.localeCompare(`${b.lastname} ${b.firstname}`));
 
     for (const fileName of unrecognized) {
@@ -803,7 +803,7 @@
       congregation: {
         id: congregationId,
         number: Number.isFinite(number) ? number : null,
-        name: (model.congregationName || '').trim(),
+        name: model.congregationName || '',
         address: null,
         phone: null,
         locale: { id: 1, code: 'en', name: 'English', symbol: 'E' },
@@ -825,12 +825,363 @@
     return `${MONTH_ABBR[report.month] || report.month} ${report.year}`;
   }
 
+  // Column order matches an NW Scheduler "Export Persons" CSV, including publisher reports
+  // and emergency contacts. Hourglass imports these files.
+  const PERSON_COLUMNS = [
+    'PersonID', 'FirstName', 'MiddleName', 'LastName', 'DisplayName',
+    'PhoneHome', 'PhoneMobile', 'PhoneWork', 'Address', 'Latitude', 'Longitude',
+    'Email', 'Email2', 'Gender', 'DOB', 'DateOfBaptism', 'FamilyHead', 'FamilyID',
+    'FieldServiceGroupID', 'GroupName', 'GroupResponsibility', 'CLMStudent', 'AllowedHall',
+    'Anointed', 'ElderlyInfirm', 'Child', 'Blind', 'Deaf', 'CustomInformation1',
+    'Incarcerated', 'DisableNWPAppAccess', 'RemovePersonalInformationFromApp', 'Moved',
+    'Privilege', 'DateOfPrivilege', 'Active', 'Regular', 'DateOfFirstMonth', 'PioneerStatus',
+    'Removed', 'DateOfRemoved', 'CustomSpiritual1', 'CustomSpiritual1Date', 'CustomSpiritual2',
+    'CustomSpiritual2Date', 'CustomSpiritual3', 'CustomSpiritual3Date', 'CustomSpiritual4',
+    'CustomSpiritual4Text', 'CustomSpiritual5', 'CustomSpiritual5Text', 'CustomSpiritual6',
+    'CustomSpiritual6Text', 'CustomSpiritual7', 'CustomSpiritual7Date', 'Notes',
+    'UseForChairman', 'UseForAuxiliaryCounselor', 'UseForPrayers', 'UseForTreasuresTalk',
+    'UseForTreasuresGems', 'UseForTreasuresBR', 'UseForApplyIC', 'UseForApplyRV',
+    'UseForApplyBS', 'UseForApplyExplaining', 'UseForApplyStudentTalk', 'UseForApplyAssistant',
+    'UseForLivingParts', 'UseForCBS', 'UseForCBSReader', 'UseForPublicTalksLocal',
+    'UseForPublicTalksAway', 'PublicTalksCanGive', 'UseForWeekendChairman',
+    'UseForWatchtowerReader', 'UseForCustomWeekendAssignment1', 'UseForCustomWeekendAssignment2',
+    'UseForHospitality', 'UseForPublicWitnessing', 'UseForPublicWitnessingKeyPerson',
+    'UseForConductFSGroups', 'UseForFSPrayers', 'UseForCustomFS', 'UseForDuty1', 'UseForDuty2',
+    'UseForDuty3', 'UseForDuty4', 'UseForDuty5', 'UseForDuty6', 'UseForDuty7', 'UseForDuty8',
+    'UseForDuty9', 'UseForMaintenance', 'UseForCleaningType1', 'UseForCleaningType2',
+    'UseForCleaningType3', 'UseForCleaningType4', 'UseForGardenCareType1', 'UseForGardenCareType2',
+  ];
+
+  const REPORT_COLUMNS = ['Date', 'FirstName', 'LastName', 'SharedInMinistry', 'BibleStudies', 'AP', 'Hours', 'Credit', 'Remarks'];
+
+  const EMERGENCY_COLUMNS = [
+    'PublisherID', 'PublisherFirstName', 'PublisherLastName', 'ID', 'CongregationPersonID',
+    'Order', 'Name', 'Email', 'Mobile', 'Phone', 'Relationship', 'Notes',
+  ];
+
+  const USE_FOR_FLAGS = PERSON_COLUMNS.filter(name => name.startsWith('UseFor'));
+
+  function yn(value) { return value ? 'True' : 'False'; }
+
+  function nwsDate(iso) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    return match ? `${match[1]}/${match[2]}/${match[3]}` : '';
+  }
+
+  function nwsPhone(raw) {
+    if (!raw) return '';
+    let digits = String(raw).replace(/\D/g, '');
+    if (digits.length === 11 && digits.startsWith('1')) digits = digits.slice(1);
+    if (digits.length === 10) return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+    if (digits.length === 7) return `${digits.slice(0, 3)}-${digits.slice(3)}`;
+    return String(raw).trim();
+  }
+
+  function nwsAddress(pub) {
+    const region = [pub.state, pub.postalcode].filter(Boolean).join(' ');
+    const cityLine = [pub.city, region].filter(Boolean).join(', ');
+    return [pub.address1, cityLine].filter(Boolean).join(', ');
+  }
+
+  function privilegeCode(pub) {
+    if (pub.appt === 'Elder') return 'ELD';
+    if (pub.appt === 'MS') return 'MS';
+    if (pub.status === 'Unbaptized Publisher') return 'UBP';
+    if (!pub.status && !pub.appt) return '';
+    return 'PUB';
+  }
+
+  function pioneerCode(pub) {
+    if (pub.status === 'Regular Pioneer') return 'RP';
+    if (pub.status === 'Special Pioneer') return 'SP';
+    if (pub.status === 'Auxiliary Pioneer' || pub.status === 'Continuous Auxiliary Pioneer') return 'AP';
+    return 'No';
+  }
+
+  function assignmentFlags(pub) {
+    const text = (pub.assignments || []).join('\n');
+    const has = pattern => pattern.test(text);
+    const flags = {};
+    for (const name of USE_FOR_FLAGS) flags[name] = 'False';
+    if (has(/initial call/i)) flags.UseForApplyIC = 'True';
+    if (has(/return visit/i)) flags.UseForApplyRV = 'True';
+    if (has(/bible study/i)) flags.UseForApplyBS = 'True';
+    if (has(/\bassistant\b/i)) flags.UseForApplyAssistant = 'True';
+    if (has(/public witnessing/i)) flags.UseForPublicWitnessing = 'True';
+    if (has(/hospitality/i)) flags.UseForHospitality = 'True';
+    if (has(/treasures talk/i)) flags.UseForTreasuresTalk = 'True';
+    return flags;
+  }
+
+  function csvEscape(value) {
+    const text = value == null ? '' : String(value);
+    if (/[",\r\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+    return text;
+  }
+
+  function toCsv(columns, records) {
+    const lines = [columns.join(',')];
+    for (const record of records) {
+      lines.push(columns.map(column => csvEscape(record[column])).join(','));
+    }
+    return `\uFEFF${lines.join('\r\n')}\r\n`;
+  }
+
+  function importPeople(model) {
+    const people = [];
+    for (const pub of model.publishers || []) {
+      people.push(pub);
+      for (const member of pub.familyMembers || []) {
+        if (!member.include) continue;
+        people.push({
+          firstname: member.firstname,
+          middlename: member.middlename,
+          lastname: member.lastname,
+          suffix: member.suffix,
+          sex: member.sex,
+          birth: member.birth,
+          baptism: '',
+          anointed: false,
+          status: member.status || '',
+          appt: '',
+          email: member.email,
+          cellphone: member.cellphone,
+          homephone: member.homephone,
+          otherphone: member.otherphone,
+          address1: pub.address1,
+          city: pub.city,
+          state: pub.state,
+          postalcode: pub.postalcode,
+          comments: 'Included from believing family members on the NWS person sheet.',
+          group: pub.group,
+          activity: '',
+          clm: '',
+          assignments: [],
+          emergencyContacts: [],
+          reports: [],
+        });
+      }
+    }
+    return people;
+  }
+
+  function personRecord(pub) {
+    const record = {};
+    for (const column of PERSON_COLUMNS) record[column] = '';
+    const flags = assignmentFlags(pub);
+    Object.assign(record, flags);
+    record.FirstName = pub.firstname || '';
+    record.MiddleName = pub.middlename || '';
+    record.LastName = pub.lastname || '';
+    record.DisplayName = [pub.firstname, pub.lastname].filter(Boolean).join(' ');
+    record.PhoneHome = nwsPhone(pub.homephone);
+    record.PhoneMobile = nwsPhone(pub.cellphone);
+    record.PhoneWork = nwsPhone(pub.otherphone);
+    record.Address = nwsAddress(pub);
+    record.Email = pub.email || '';
+    record.Gender = pub.sex || '';
+    record.DOB = nwsDate(pub.birth);
+    record.DateOfBaptism = nwsDate(pub.baptism);
+    record.FamilyHead = 'False';
+    record.GroupName = pub.group || '';
+    record.GroupResponsibility = 'None';
+    record.CLMStudent = /^yes/i.test(pub.clm || '') ? 'True' : 'False';
+    record.AllowedHall = '1';
+    record.Anointed = yn(pub.anointed);
+    record.ElderlyInfirm = 'False';
+    record.Child = 'False';
+    record.Blind = 'False';
+    record.Deaf = 'False';
+    record.Incarcerated = 'False';
+    record.DisableNWPAppAccess = 'False';
+    record.RemovePersonalInformationFromApp = 'False';
+    record.Moved = 'False';
+    record.Privilege = privilegeCode(pub);
+    record.Active = /inactive/i.test(pub.activity || '') ? 'False' : 'True';
+    record.Regular = /irregular/i.test(pub.activity || '') ? 'False' : 'True';
+    record.PioneerStatus = pioneerCode(pub);
+    record.Removed = 'False';
+    record.CustomSpiritual1 = 'False';
+    record.CustomSpiritual2 = 'False';
+    record.CustomSpiritual3 = 'False';
+    record.CustomSpiritual4 = 'False';
+    record.CustomSpiritual5 = 'False';
+    record.CustomSpiritual6 = 'False';
+    record.CustomSpiritual7 = 'False';
+    record.Notes = pub.comments || '';
+    return record;
+  }
+
+  function reportRecords(pub) {
+    const rows = (pub.reports || []).filter(report => report.include !== false);
+    rows.sort((a, b) => (b.year - a.year) || (b.month - a.month));
+    return rows.map(report => {
+      const hoursBlank = report.hours == null || report.hours === '' || report.hoursBlank;
+      const studiesBlank = report.studies == null || report.studies === '';
+      return {
+        Date: `${report.year}-${String(report.month).padStart(2, '0')}`,
+        FirstName: pub.firstname || '',
+        LastName: pub.lastname || '',
+        SharedInMinistry: 'True',
+        BibleStudies: studiesBlank ? '' : String(report.studies),
+        AP: report.pioneer === 'Auxiliary' ? 'True' : 'False',
+        Hours: hoursBlank ? '' : String(report.hours),
+        Credit: '',
+        Remarks: report.remarks || '',
+      };
+    });
+  }
+
+  function emergencyRecords(pub) {
+    return (pub.emergencyContacts || []).filter(contact => contact.name && String(contact.name).trim()).map((contact, index) => ({
+      PublisherID: '',
+      PublisherFirstName: pub.firstname || '',
+      PublisherLastName: pub.lastname || '',
+      ID: '',
+      CongregationPersonID: '0',
+      Order: String(index),
+      Name: String(contact.name).trim(),
+      Email: contact.email || '',
+      Mobile: nwsPhone(contact.cellphone),
+      Phone: nwsPhone(contact.homephone || contact.otherphone),
+      Relationship: '',
+      Notes: '',
+    }));
+  }
+
+  function buildNwsCsvs(model) {
+    const people = importPeople(model);
+    return {
+      persons: toCsv(PERSON_COLUMNS, people.map(personRecord)),
+      reports: toCsv(REPORT_COLUMNS, people.flatMap(reportRecords)),
+      emergency: toCsv(EMERGENCY_COLUMNS, people.flatMap(emergencyRecords)),
+    };
+  }
+
+  // Hourglass imports a file whose name ends in .NWScheduler. That file is a zip
+  // of the three transfer documents NW Scheduler writes, using the same field
+  // names as its CSV export. Empty fields are left out. False stays false so a
+  // flag such as Regular is not treated as missing.
+  function transferValue(value) {
+    if (value === 'True') return true;
+    if (value === 'False') return false;
+    return value;
+  }
+
+  function compactRecord(record) {
+    const obj = {};
+    Object.keys(record).forEach(key => {
+      const value = record[key];
+      if (value === '' || value == null) return;
+      obj[key] = transferValue(value);
+    });
+    return obj;
+  }
+
+  function buildNwsTransfer(model) {
+    const people = importPeople(model);
+    return {
+      persons: people.map(person => compactRecord(personRecord(person))),
+      reports: people.flatMap(person => reportRecords(person).map(compactRecord)),
+      emergency: people.flatMap(person => emergencyRecords(person).map(compactRecord)),
+    };
+  }
+
+  const CRC_TABLE = (() => {
+    const table = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let crc = n;
+      for (let k = 0; k < 8; k++) crc = (crc & 1) ? (0xedb88320 ^ (crc >>> 1)) : (crc >>> 1);
+      table[n] = crc >>> 0;
+    }
+    return table;
+  })();
+
+  function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  function zipStore(entries) {
+    const encoder = new TextEncoder();
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+    entries.forEach(entry => {
+      const nameBytes = encoder.encode(entry.name);
+      const data = entry.bytes;
+      const crc = crc32(data);
+      const local = new Uint8Array(30 + nameBytes.length);
+      const view = new DataView(local.buffer);
+      view.setUint32(0, 0x04034b50, true);
+      view.setUint16(4, 20, true);
+      view.setUint16(8, 0, true);
+      view.setUint32(14, crc, true);
+      view.setUint32(18, data.length, true);
+      view.setUint32(22, data.length, true);
+      view.setUint16(26, nameBytes.length, true);
+      local.set(nameBytes, 30);
+
+      const central = new Uint8Array(46 + nameBytes.length);
+      const centralView = new DataView(central.buffer);
+      centralView.setUint32(0, 0x02014b50, true);
+      centralView.setUint16(4, 20, true);
+      centralView.setUint16(6, 20, true);
+      centralView.setUint32(16, crc, true);
+      centralView.setUint32(20, data.length, true);
+      centralView.setUint32(24, data.length, true);
+      centralView.setUint16(28, nameBytes.length, true);
+      centralView.setUint32(42, offset, true);
+      central.set(nameBytes, 46);
+
+      localParts.push(local, data);
+      centralParts.push(central);
+      offset += local.length + data.length;
+    });
+    const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+    const end = new Uint8Array(22);
+    const endView = new DataView(end.buffer);
+    endView.setUint32(0, 0x06054b50, true);
+    endView.setUint16(8, entries.length, true);
+    endView.setUint16(10, entries.length, true);
+    endView.setUint32(12, centralSize, true);
+    endView.setUint32(16, offset, true);
+    const out = new Uint8Array(offset + centralSize + end.length);
+    let pos = 0;
+    localParts.concat(centralParts, [end]).forEach(part => {
+      out.set(part, pos);
+      pos += part.length;
+    });
+    return out;
+  }
+
+  function buildNwScheduler(model) {
+    const transfer = buildNwsTransfer(model);
+    const encoder = new TextEncoder();
+    const files = [
+      ['TransferPerson.json', transfer.persons],
+      ['TransferPublisherReports.json', transfer.reports],
+      ['TransferEmergencyContacts.json', transfer.emergency],
+    ];
+    return zipStore(files.map(([name, value]) => ({
+      name,
+      bytes: encoder.encode(JSON.stringify(value)),
+    })));
+  }
+
   return {
     parseNwsPages,
     buildHourglassJson,
+    buildNwsCsvs,
+    buildNwsTransfer,
+    buildNwScheduler,
     formatPhone,
     splitName,
     monthLabel,
+    PERSON_COLUMNS,
+    REPORT_COLUMNS,
+    EMERGENCY_COLUMNS,
     PRIVILEGE_KEYS,
   };
 });

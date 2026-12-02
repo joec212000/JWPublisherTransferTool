@@ -18,6 +18,8 @@ Hourglass exports **all** publisher records in a single JSON file. When you need
 
 The exported file is formatted for NW Scheduler's Hourglass import, including all required sections (congregation, publishers, addresses, reports, privileges, etc.).
 
+The other direction is on **Import PDFs to Hourglass**. Drop New World Scheduler printouts (an S-21 publisher card and a Person Information sheet) and the tool builds one Hourglass JSON transfer file. Parsing stays in the browser.
+
 ## Quick Start
 
 ### Prerequisites
@@ -64,10 +66,13 @@ Since all processing is client-side, the server has no access to publisher data 
 ```
 ├── app/
 │   ├── __init__.py
-│   ├── main.py            # FastAPI app (serves page only)
+│   ├── main.py            # FastAPI app (serves pages only)
 │   └── templates/
-│       └── index.html      # Single-page UI with all processing logic
+│       ├── index.html      # Export UI
+│       ├── import.html     # NW Scheduler PDF to Hourglass JSON
+│       └── help.html
 ├── static/
+│   ├── pdf-import.js       # PDF text to Hourglass JSON
 │   └── style.css           # Custom styles
 ├── requirements.txt
 ├── Dockerfile
@@ -77,6 +82,6 @@ Since all processing is client-side, the server has no access to publisher data 
 ## Tech Stack
 
 - **FastAPI** -- Serves the static page
-- **Tailwind CSS** -- Styling (via CDN)
+- **Tailwind CSS** -- Styling (served with the app, not from a CDN)
 - **Vanilla JavaScript** -- All data parsing, filtering, and export logic runs in the browser
 - No database required -- fully stateless, zero server-side data processing

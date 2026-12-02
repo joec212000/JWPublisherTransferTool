@@ -54,7 +54,9 @@
         and pull out just the publisher(s) you need &mdash; producing a clean JSON file that can be imported into
         <a href="https://nwscheduler.com/" class="text-brand-600 hover:underline" target="_blank" rel="noopener">New World Scheduler</a>
         (or a similar program) at the receiving congregation. It can also generate a printable
-        <strong>Letter of Introduction</strong> PDF for each publisher.
+        <strong>Letter of Introduction</strong> PDF for each publisher. The other direction,
+        <a href="/import" class="text-brand-600 hover:underline">Import PDFs to Hourglass</a>,
+        reads New World Scheduler S-21 and person sheets and builds the Hourglass JSON transfer file.
       </p>
     </div>
 
@@ -69,7 +71,8 @@
         <li><a href="#step3" class="text-brand-600 hover:underline">5. Step 3 &mdash; Download the transfer file</a></li>
         <li><a href="#letters" class="text-brand-600 hover:underline">6. Letters of Introduction</a></li>
         <li><a href="#import" class="text-brand-600 hover:underline">7. Importing into New World Scheduler</a></li>
-        <li><a href="#faq" class="text-brand-600 hover:underline">8. Troubleshooting &amp; FAQ</a></li>
+        <li><a href="#import-pdfs" class="text-brand-600 hover:underline">8. Importing NW Scheduler PDFs into Hourglass</a></li>
+        <li><a href="#faq" class="text-brand-600 hover:underline">9. Troubleshooting &amp; FAQ</a></li>
       </ol>
     </div>
 
@@ -333,9 +336,65 @@
       </p>
     </section>
 
-    <!-- 8. FAQ -->
+    <!-- Import PDFs -->
+    <section id="import-pdfs" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6 scroll-mt-24">
+      <h2 class="text-xl font-bold text-gray-900 mb-3">8. Importing NW Scheduler PDFs into Hourglass</h2>
+      <p class="text-gray-600 leading-relaxed mb-3">
+        Open <a href="/import" class="text-brand-600 hover:underline">Import PDFs to Hourglass</a>. This reads
+        printouts from New World Scheduler and builds one Hourglass JSON file: the person, their publisher
+        reports, and emergency contacts. The PDFs are read in your browser and are not uploaded.
+        Import that JSON into Hourglass the same way as the transfer file that already worked.
+      </p>
+      <ul class="space-y-3 text-gray-600">
+        <li class="flex gap-3">
+          <span class="text-brand-600 font-bold">&bull;</span>
+          <span><strong>S-21 Congregation's Publisher Record</strong> supplies the name, baptism, pioneer checkboxes, and each month's hours and Bible studies.</span>
+        </li>
+        <li class="flex gap-3">
+          <span class="text-brand-600 font-bold">&bull;</span>
+          <span><strong>Person Detailed Information</strong> (printed by NWS Desktop) supplies the address, phone, email, and believing family members. The congregation they are leaving is not included.</span>
+        </li>
+        <li class="flex gap-3">
+          <span class="text-brand-600 font-bold">&bull;</span>
+          <span>Drop every PDF in at once. Sheets for the same first and last name are combined into one publisher.</span>
+        </li>
+      </ul>
+      <p class="text-gray-600 leading-relaxed mt-4">
+        On the review screen, look over the month grid, then download the JSON file. It is named like Transfer_Last_First_date.json. A service year runs from September through the following August, so September of
+        service year 2025 is stored as September 2024. Months that are blank on the card are left out. A month
+        with the shared-in-ministry box checked and no hours is highlighted, and those hours import as 0 until
+        you fill them in. Family members are listed but not imported unless you check them.
+      </p>
+      <h3 class="text-lg font-semibold text-gray-900 mt-6 mb-2">Bring the JSON into Hourglass</h3>
+      <p class="text-gray-600 leading-relaxed mb-3">
+        In Hourglass, open <strong>Persons</strong> and then <strong>Import</strong>. This page is for individual
+        publishers moving from another congregation. It brings in the people in the file and their reports.
+        The arrow at the right of that page opens <strong>Congregation Import</strong>, which is for switching
+        a whole congregation onto Hourglass. Leave that arrow alone for a one-publisher transfer.
+      </p>
+      <ol class="list-decimal list-inside space-y-2 text-gray-600 mb-3">
+        <li>Under <strong>Step 1</strong>, &ldquo;Which program do you want to import from?&rdquo;, choose <strong>Hourglass</strong>.</li>
+        <li>Select the JSON file this tool downloaded, named like <strong>Transfer_Last_First_date.json</strong>.</li>
+        <li>Finish the import, then open the publisher and confirm the card, the address, and a few months of hours.</li>
+      </ol>
+      <div class="p-4 bg-amber-50 border border-amber-200 rounded-lg mb-4">
+        <p class="text-sm text-amber-800">
+          If Hourglass says you have already marked at least one month as submitted to the Branch and you cannot
+          import any longer, that congregation&rsquo;s import is closed. The JSON file itself is unchanged.
+        </p>
+      </div>
+      <div class="p-4 bg-amber-50 border border-amber-200 rounded-lg mt-4">
+        <p class="text-sm text-amber-800">
+          <strong>Review the download in Hourglass.</strong> Meeting parts printed on the person sheet are shown
+          for reference and are not turned into Hourglass privileges. After importing, open the publisher and
+          confirm the card, the address, and a few months of hours.
+        </p>
+      </div>
+    </section>
+
+    <!-- 9. FAQ -->
     <section id="faq" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6 scroll-mt-24">
-      <h2 class="text-xl font-bold text-gray-900 mb-4">8. Troubleshooting &amp; FAQ</h2>
+      <h2 class="text-xl font-bold text-gray-900 mb-4">9. Troubleshooting &amp; FAQ</h2>
       <div class="space-y-5">
         <div>
           <h3 class="font-semibold text-gray-800 mb-1">The upload says my file is invalid.</h3>
