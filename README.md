@@ -1,6 +1,6 @@
 # JW Publisher Transfer Tool
 
-A web-based tool for extracting individual publisher records from an [Hourglass](https://www.hourglass-app.com/en/) JSON export so they can be transferred to another congregation using [NW Scheduler](https://nwscheduler.com/) or similar tools.
+A web-based tool for moving publisher records between [Hourglass](https://www.hourglass-app.com/en/) and [NW Scheduler](https://nwscheduler.com/). It can pull selected publishers out of an Hourglass JSON export, and it can turn NW Scheduler PDF printouts into an Hourglass JSON transfer file.
 
 ## The Problem
 
@@ -12,13 +12,19 @@ Hourglass exports **all** publisher records in a single JSON file. When you need
 
 ## How It Works
 
+### Hourglass export to NW Scheduler
+
 1. **Upload** your full Hourglass JSON export (parsed locally in your browser)
 2. **Select** one or more publishers from a searchable, sortable list
 3. **Download** a filtered JSON file containing only the selected publishers and their reports
 
 The exported file is formatted for NW Scheduler's Hourglass import, including all required sections (congregation, publishers, addresses, reports, privileges, etc.).
 
-The other direction is on **Import PDFs to Hourglass**. Drop New World Scheduler printouts (an S-21 publisher card and a Person Information sheet) and the tool builds one Hourglass JSON transfer file. Parsing stays in the browser.
+### NW Scheduler PDFs to Hourglass
+
+Open **Import PDFs to Hourglass**. Drop an S-21 publisher card and a Person Information sheet. The tool reads them in the browser and downloads one Hourglass JSON file named like `Transfer_Last_First_date.json`.
+
+In Hourglass, open **Persons**, then **Import**, and choose **Hourglass**. Select that JSON file. This brings in the publishers in the file. The arrow on that page opens **Congregation Import**, which is for moving a whole congregation. The user guide on the Help page has the full steps.
 
 ## Quick Start
 
@@ -48,7 +54,7 @@ docker build -t jw-publisher-transfer .
 docker run -p 8000:8000 jw-publisher-transfer
 ```
 
-Then visit [http://localhost:8000](http://localhost:8000).
+Then visit [http://localhost:8000](http://localhost:8000). The PDF import is at [http://localhost:8000/import](http://localhost:8000/import), and the user guide is at [http://localhost:8000/help](http://localhost:8000/help).
 
 ## Cloud Deployment
 
