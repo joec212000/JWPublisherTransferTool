@@ -1,0 +1,836 @@
+/**
+ * Turn New World Scheduler printouts into an Hourglass JSON export.
+ *
+ * Two PDF layouts are recognized:
+ *   - S-21, Congregation's Publisher Record (monthly field service grid)
+ *   - Person Detailed Information (the sheet NWS Desktop prints)
+ *
+ * Callers pass text items already positioned by pdf.js:
+ *   { text, x, y } with y measured from the top of the page.
+ * Nothing in this file reads a PDF or touches the network.
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.PdfImport = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const MONTHS = {
+    September: [9, -1],
+    October: [10, -1],
+    November: [11, -1],
+    December: [12, -1],
+    January: [1, 0],
+    February: [2, 0],
+    March: [3, 0],
+    April: [4, 0],
+    May: [5, 0],
+    June: [6, 0],
+    July: [7, 0],
+    August: [8, 0],
+  };
+
+  const MONTH_ABBR = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  const PRIVILEGE_KEYS = [
+    'attendant', 'aux_chairman', 'cbs', 'cbs_reader', 'chairman',
+    'chairman2', 'chairman3', 'cleaning', 'closeprayer', 'conductFS',
+    'console', 'dfg', 'fm_discussion', 'fs_assistant', 'hh', 'host',
+    'initcall', 'interpreter', 'lac', 'localneeds', 'mics', 'mm_chairman',
+    'none', 'openprayer', 'prayer', 'pt', 'pt_out', 'publicMinistry',
+    'reading', 'rv', 'security_attendant', 'stage', 'stream', 'study',
+    'stutalk', 'treasures', 'video', 'wm_chairman', 'wm_reader',
+    'wt_conductor', 'zoom_attendant',
+  ];
+
+  const CHECKED = /^(þ|✓|✔|☑|■|✗|✘|x|X)$/;
+  const BOX = /^(¨|☐|□|○|o|O|þ|✓|✔|☑|■|✗|✘|x|X)$/;
+  const DATE_RE = /^(\d{4})[/-](\d{2})[/-](\d{2})$/;
+  const NUMBER_RE = /^\d+(?:\.\d+)?$/;
+  const SUFFIX_RE = /^(Jr|Sr|II|III|IV)\.?$/i;
+  const CITY_RE = /^(.*?),\s*([A-Za-z]{2})\s+(\d{5}(?:-\d{4})?)$/;
+
+  function isBox(text) { return BOX.test((text || '').trim()); }
+  function isChecked(text) { return CHECKED.test((text || '').trim()); }
+
+  function isoDate(value) {
+    const m = DATE_RE.exec((value || '').trim());
+    return m ? `${m[1]}-${m[2]}-${m[3]}` : '';
+  }
+
+  function formatPhone(raw) {
+    if (raw == null) return null;
+    const trimmed = String(raw).trim();
+    if (!trimmed) return null;
+    let digits = trimmed.replace(/\D/g, '');
+    if (digits.length === 11 && digits.startsWith('1')) digits = digits.slice(1);
+    if (digits.length === 10) {
+      return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+    }
+    return trimmed;
+  }
+
+  function splitName(text) {
+    const cleaned = (text || '').replace(/\s+/g, ' ').trim();
+    const out = { firstname: '', middlename: '', lastname: '', suffix: '' };
+    if (!cleaned) return out;
+    if (cleaned.includes(',')) {
+      const [left, right] = cleaned.split(',');
+      const leftParts = left.trim().split(/\s+/);
+      const suffix = leftParts.length > 1 && SUFFIX_RE.test(leftParts[leftParts.length - 1])
+        ? leftParts.pop() : '';
+      out.lastname = leftParts.join(' ');
+      out.suffix = suffix;
+      const rightParts = right.trim().split(/\s+/).filter(Boolean);
+      out.firstname = rightParts.shift() || '';
+      out.middlename = rightParts.join(' ');
+      return out;
+    }
+    const parts = cleaned.split(' ');
+    const suffix = parts.length > 2 && SUFFIX_RE.test(parts[parts.length - 1]) ? parts.pop() : '';
+    out.suffix = suffix;
+    if (parts.length === 1) {
+      out.firstname = parts[0];
+      return out;
+    }
+    out.firstname = parts.shift();
+    out.lastname = parts.pop();
+    out.middlename = parts.join(' ');
+    return out;
+  }
+
+  function near(items, y, tol) {
+    return items.filter(item => Math.abs(item.y - y) <= tol);
+  }
+
+  function checkboxForLabel(items, labelItem) {
+    const candidates = near(items, labelItem.y, 3).filter(item =>
+      item !== labelItem && isBox(item.text) && item.x < labelItem.x && labelItem.x - item.x < 48
+    );
+    candidates.sort((a, b) => b.x - a.x);
+    return candidates[0] || null;
+  }
+
+  function labelValue(items, labelText, yTol) {
+    const label = items.find(item => item.text === labelText);
+    if (!label) return { found: false, value: '' };
+    const value = near(items, label.y, yTol == null ? 2 : yTol)
+      .filter(item => item.x > label.x + 8 && item.text !== ':' && !isBox(item.text))
+      .sort((a, b) => a.x - b.x)
+      .map(item => item.text)
+      .join(' ')
+      .trim();
+    return { found: true, value };
+  }
+
+  function blankPartial(source, fileName) {
+    return {
+      source,
+      fileName,
+      firstname: '', middlename: '', lastname: '', suffix: '',
+      sex: '', birth: '', baptism: '', baptismBlank: false,
+      anointed: false, anointedKnown: false,
+      elder: false, ministerialServant: false,
+      regularPioneer: false, specialPioneer: false, fieldMissionary: false,
+      pioneerText: '', privilegeText: '', genderText: '',
+      email: '', cellphone: '', homephone: '', otherphone: '',
+      address1: '', city: '', state: '', postalcode: '',
+      familyName: '', group: '', activity: '', clm: '', notes: '', spiritualNotes: '',
+      assignments: [],
+      familyMembers: [],
+      emergencyContacts: [],
+      reports: [],
+      warnings: [],
+    };
+  }
+
+  function pageText(items) {
+    return items.map(item => item.text).join('\n');
+  }
+
+  function classify(items) {
+    const text = pageText(items);
+    if (text.includes("PUBLISHER RECORD") || /(^|\n)S-21\b/.test(text)) return 's21';
+    if (text.includes('Person Detailed Information') || text.includes('Printed by NWS')) return 'person';
+    return '';
+  }
+
+  function parseS21(items, fileName) {
+    const pub = blankPartial('s21', fileName);
+    const name = labelValue(items, 'Name');
+    if (name.found) Object.assign(pub, splitName(name.value));
+
+    const birth = labelValue(items, 'Date of birth');
+    if (birth.found) pub.birth = isoDate(birth.value.split(/\s+/)[0] || '');
+
+    const baptism = labelValue(items, 'Date of Baptism');
+    if (baptism.found) {
+      pub.baptism = isoDate(baptism.value.split(/\s+/)[0] || '');
+      pub.baptismBlank = !pub.baptism;
+    }
+
+    for (const label of ['Male', 'Female']) {
+      const item = items.find(entry => entry.text === label && entry.x > 300);
+      if (!item) continue;
+      const box = checkboxForLabel(items, item);
+      if (box && isChecked(box.text)) pub.sex = label;
+    }
+
+    const sheep = items.find(entry => entry.text === 'Other sheep');
+    const anointed = items.find(entry => entry.text === 'Anointed' && entry.x > 300);
+    if (sheep) {
+      const box = checkboxForLabel(items, sheep);
+      if (box && isChecked(box.text)) { pub.anointed = false; pub.anointedKnown = true; }
+    }
+    if (anointed) {
+      const box = checkboxForLabel(items, anointed);
+      if (box && isChecked(box.text)) { pub.anointed = true; pub.anointedKnown = true; }
+    }
+
+    const roles = [
+      ['Elder', 'elder'],
+      ['Ministerial Servant', 'ministerialServant'],
+      ['Regular Pioneer', 'regularPioneer'],
+      ['Special Pioneer', 'specialPioneer'],
+      ['Field Missionary', 'fieldMissionary'],
+    ];
+    for (const [label, key] of roles) {
+      const item = items.find(entry => entry.text === label);
+      if (!item) continue;
+      const box = checkboxForLabel(items, item);
+      if (box && isChecked(box.text)) pub[key] = true;
+    }
+
+    const sorted = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
+    let serviceYear = null;
+    let blockOpen = false;
+    let blankYearBlock = false;
+    const consumed = new Set();
+
+    for (const item of sorted) {
+      if (item.text === 'Service Year') {
+        serviceYear = null;
+        blockOpen = true;
+        continue;
+      }
+      if (blockOpen && /^\d{4}$/.test(item.text) && item.x < 120) {
+        serviceYear = Number(item.text);
+        continue;
+      }
+      if (!Object.prototype.hasOwnProperty.call(MONTHS, item.text) || item.x > 80 || consumed.has(item)) continue;
+      consumed.add(item);
+      if (!serviceYear) {
+        blankYearBlock = true;
+        continue;
+      }
+      const row = readMonthRow(items, item, serviceYear);
+      if (row) pub.reports.push(row);
+    }
+
+    if (blankYearBlock) {
+      pub.warnings.push('A service-year grid on the S-21 had no year printed, so those months were skipped.');
+    }
+    if (!pub.firstname && !pub.lastname) {
+      pub.warnings.push(`No publisher name was found on an S-21 page in ${fileName}.`);
+    }
+    return pub;
+  }
+
+  function readMonthRow(items, monthItem, serviceYear) {
+    const [month, yearOffset] = MONTHS[monthItem.text];
+    let shared = false;
+    let aux = false;
+    let studies = null;
+    let hours = null;
+    const remarks = [];
+
+    for (const item of near(items, monthItem.y, 2.5)) {
+      if (item === monthItem) continue;
+      if (isBox(item.text)) {
+        if (item.x < 210) shared = isChecked(item.text);
+        else if (item.x < 340) aux = isChecked(item.text);
+        continue;
+      }
+      if (NUMBER_RE.test(item.text)) {
+        if (item.x < 300) studies = Number(item.text);
+        else if (item.x < 460) hours = Number(item.text);
+        continue;
+      }
+      if (item.x > 450 && item.text !== 'Remarks' && item.text !== 'Total') remarks.push(item.text);
+    }
+
+    if (!shared && !aux && studies == null && hours == null) return null;
+    return {
+      year: serviceYear + yearOffset,
+      month,
+      serviceYear,
+      monthName: monthItem.text,
+      shared,
+      aux,
+      studies,
+      hours,
+      hoursBlank: hours == null && (shared || aux),
+      pioneer: '',
+      remarks: remarks.join(' ').trim(),
+      include: true,
+    };
+  }
+
+  function clusterLines(items) {
+    const sorted = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
+    const lines = [];
+    for (const item of sorted) {
+      const line = lines[lines.length - 1];
+      if (line && Math.abs(line.y - item.y) <= 2) line.items.push(item);
+      else lines.push({ y: item.y, items: [item] });
+    }
+    return lines;
+  }
+
+  function parsePerson(items, fileName) {
+    const pub = blankPartial('person', fileName);
+    const lines = clusterLines(items);
+    let section = 'fields';
+    const familyLines = [];
+    const emergencyLines = [];
+    const assignLines = [];
+
+    for (const line of lines) {
+      const text = line.items.map(item => item.text).join(' ').trim();
+      const head = line.items[0] ? line.items[0].text : '';
+
+      if (head === 'Person Detailed Information' || text.startsWith('Person Detailed Information')) {
+        const cong = line.items.find(item => item.x > 400);
+        if (cong) pub.congregationName = cong.text.trim();
+        continue;
+      }
+      if (head === 'Believing Family Members') { section = 'family'; continue; }
+      if (head === 'Emergency Contacts') { section = 'emergency'; continue; }
+      if (head === 'Spiritual') { section = 'fields'; continue; }
+      if (head === 'Assign') { section = 'assign'; continue; }
+      if (head === 'Information' || text.startsWith('Printed by NWS')) continue;
+
+      if (section === 'family') { familyLines.push(line); continue; }
+      if (section === 'emergency') { emergencyLines.push(line); continue; }
+      if (section === 'assign') { assignLines.push(line); continue; }
+
+      readFieldLine(pub, line);
+    }
+
+    pub.familyMembers = parsePeopleBlock(familyLines);
+    pub.emergencyContacts = parsePeopleBlock(emergencyLines).map(person => ({
+      name: [person.firstname, person.middlename, person.lastname, person.suffix].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim()
+        || person.name,
+      cellphone: person.cellphone,
+      homephone: person.homephone,
+      otherphone: person.otherphone,
+      email: person.email,
+    })).filter(contact => contact.name);
+
+    pub.assignments = assignLines.map(line =>
+      line.items.slice().sort((a, b) => a.x - b.x).map(item => item.text).join('  ·  ')
+    ).filter(Boolean);
+
+    if (!pub.firstname && !pub.lastname) {
+      pub.warnings.push(`No publisher name was found on the person sheet in ${fileName}.`);
+    }
+    return pub;
+  }
+
+  function readFieldLine(pub, line) {
+    const left = line.items.filter(item => item.x < 310);
+    const right = line.items.filter(item => item.x >= 310);
+    const pairs = [readPair(left), readPair(right)].filter(Boolean);
+
+    if (!pairs.length && left.length === 1 && CITY_RE.test(left[0].text) && pub.address1 && !pub.city) {
+      applyCity(pub, left[0].text);
+      return;
+    }
+
+    for (const pair of pairs) applyField(pub, pair.label, pair.value);
+  }
+
+  function readPair(items) {
+    if (!items.length) return null;
+    const label = items[0].text.replace(/:$/, '');
+    const value = items.slice(1).map(item => item.text).join(' ').trim();
+    return { label, value };
+  }
+
+  function applyCity(pub, text) {
+    const match = CITY_RE.exec(text.trim());
+    if (!match) return;
+    pub.city = match[1].trim();
+    pub.state = match[2].toUpperCase();
+    pub.postalcode = match[3];
+  }
+
+  function applyPhone(pub, value) {
+    const match = /^(mobile|cell|home|work)\s*:\s*(.+)$/i.exec(value.trim());
+    const kind = match ? match[1].toLowerCase() : 'mobile';
+    const number = match ? match[2].trim() : value.trim();
+    if (!number) return;
+    if (kind === 'home') pub.homephone = pub.homephone || number;
+    else if (kind === 'work') pub.otherphone = pub.otherphone || number;
+    else pub.cellphone = pub.cellphone || number;
+  }
+
+  function applyField(pub, label, value) {
+    switch (label) {
+      case 'Name':
+        if (!pub.firstname && !pub.lastname) Object.assign(pub, splitName(value));
+        break;
+      case 'Family':
+        pub.familyName = value;
+        break;
+      case 'Address':
+        pub.address1 = value;
+        break;
+      case 'Phone':
+        applyPhone(pub, value);
+        break;
+      case 'Email':
+        pub.email = value;
+        break;
+      case 'Date of birth':
+        pub.birth = isoDate(value);
+        break;
+      case 'Gender':
+        pub.genderText = value;
+        if (/^female$/i.test(value)) pub.sex = 'Female';
+        else if (/^male$/i.test(value)) pub.sex = 'Male';
+        break;
+      case 'Notes':
+        pub.notes = value;
+        break;
+      case 'Group':
+        pub.group = value;
+        break;
+      case 'Active':
+        pub.activity = value;
+        break;
+      case 'Privilege':
+        pub.privilegeText = value;
+        break;
+      case 'CLM Student':
+        pub.clm = value;
+        break;
+      case 'Date Immersed':
+        pub.baptism = isoDate(value);
+        pub.baptismBlank = !pub.baptism;
+        break;
+      case 'Anointed':
+        if (/other sheep/i.test(value)) { pub.anointed = false; pub.anointedKnown = true; }
+        else if (/anointed/i.test(value)) { pub.anointed = true; pub.anointedKnown = true; }
+        break;
+      case 'Pioneer':
+        pub.pioneerText = value;
+        break;
+      case 'Spiritual Notes':
+        pub.spiritualNotes = value;
+        break;
+      default:
+        break;
+    }
+  }
+
+  function parsePeopleBlock(lines) {
+    const columns = [[], []];
+    for (const line of lines) {
+      const left = line.items.filter(item => item.x < 190).map(item => item.text).join(' ').trim();
+      const right = line.items.filter(item => item.x >= 190).map(item => item.text).join(' ').trim();
+      if (left) columns[0].push(left);
+      if (right) columns[1].push(right);
+    }
+    return columns.map(parsePersonLines).filter(Boolean);
+  }
+
+  function parsePersonLines(textLines) {
+    if (!textLines.length) return null;
+    const person = {
+      name: '', firstname: '', middlename: '', lastname: '', suffix: '',
+      birth: '', cellphone: '', homephone: '', otherphone: '', email: '',
+      include: false, status: '', sex: '',
+    };
+    for (const line of textLines) {
+      let match;
+      if ((match = /^Date of birth:\s*(\d{4}[/-]\d{2}[/-]\d{2})/i.exec(line))) {
+        person.birth = isoDate(match[1]);
+      } else if ((match = /^\((m|h|w)\)\s*(.+)$/i.exec(line))) {
+        const number = match[2].trim();
+        if (match[1].toLowerCase() === 'm') person.cellphone = number;
+        else if (match[1].toLowerCase() === 'h') person.homephone = number;
+        else person.otherphone = number;
+      } else if ((match = /^Email:\s*(.*)$/i.exec(line))) {
+        person.email = match[1].trim();
+      } else if (!person.name) {
+        person.name = line;
+      }
+    }
+    if (!person.name) return null;
+    Object.assign(person, splitName(person.name));
+    return person;
+  }
+
+  function nameKey(pub) {
+    const last = (pub.lastname || '').toLowerCase().replace(/[^a-z]/g, '');
+    const first = (pub.firstname || '').toLowerCase().replace(/[^a-z]/g, '');
+    if (!last && !first) return '';
+    return `${last}|${first}`;
+  }
+
+  function prefer(target, source, field) {
+    const value = source[field];
+    if (value == null || value === '') return;
+    if (target[field] == null || target[field] === '') target[field] = value;
+    else if (String(target[field]) !== String(value)) {
+      target.warnings.push(
+        `${field} differs between the PDFs ("${target[field]}" and "${value}"). The first value was kept.`
+      );
+    }
+  }
+
+  function finishPublisher(pub) {
+    if (pub.regularPioneer || /regular pioneer/i.test(pub.pioneerText || '')) pub.status = 'Regular Pioneer';
+    else if (pub.specialPioneer || /special pioneer/i.test(pub.pioneerText || '')) pub.status = 'Special Pioneer';
+    else if (/continuous auxiliary/i.test(pub.pioneerText || '')) pub.status = 'Continuous Auxiliary Pioneer';
+    else if (/auxiliary pioneer/i.test(pub.pioneerText || '')) pub.status = 'Auxiliary Pioneer';
+    else if (/unbaptized/i.test(pub.privilegeText || '') || (pub.baptismBlank && !pub.baptism)) pub.status = 'Unbaptized Publisher';
+    else pub.status = 'Baptized Publisher';
+
+    if (pub.elder || /^elder$/i.test(pub.privilegeText || '')) pub.appt = 'Elder';
+    else if (pub.ministerialServant || /ministerial servant/i.test(pub.privilegeText || '')) pub.appt = 'MS';
+    else pub.appt = '';
+
+    for (const report of pub.reports) {
+      if (report.aux) report.pioneer = 'Auxiliary';
+      else if (pub.status === 'Regular Pioneer' || pub.status === 'Special Pioneer') report.pioneer = 'Regular';
+      else if (pub.status === 'Auxiliary Pioneer' || pub.status === 'Continuous Auxiliary Pioneer') report.pioneer = 'Auxiliary';
+      else report.pioneer = '';
+      if (report.hoursBlank) {
+        const label = `${MONTH_ABBR[report.month]} ${report.year}`;
+        report.note = `${label}: shared in ministry is checked and the hours cell is blank, so hours were left empty (imported as 0). Fill the cell if you know the number.`;
+      }
+    }
+
+    pub.reports.sort((a, b) => (a.year - b.year) || (a.month - b.month));
+    const seen = new Set();
+    pub.reports = pub.reports.filter(report => {
+      const key = `${report.year}-${report.month}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
+    const commentLines = [];
+    if (pub.familyName) commentLines.push(`Family: ${pub.familyName}`);
+    if (pub.group) commentLines.push(`Field service group: ${pub.group}`);
+    if (pub.activity) commentLines.push(`Activity: ${pub.activity}`);
+    if (pub.clm) commentLines.push(`CLM student: ${pub.clm}`);
+    if (pub.spiritualNotes) commentLines.push(pub.spiritualNotes);
+    if (pub.fieldMissionary) commentLines.push('Field missionary on the S-21.');
+    if (pub.notes) commentLines.push(pub.notes);
+    pub.comments = commentLines.join('\n');
+    return pub;
+  }
+
+  function mergePartials(partials) {
+    const pub = blankPartial('merged', '');
+    const ordered = [
+      ...partials.filter(item => item.source === 'person'),
+      ...partials.filter(item => item.source === 's21'),
+    ];
+    const sources = [];
+
+    for (const part of ordered) {
+      if (part.fileName && !sources.includes(part.source === 's21' ? `S-21 (${part.fileName})` : `Person information (${part.fileName})`)) {
+        sources.push(part.source === 's21' ? `S-21 (${part.fileName})` : `Person information (${part.fileName})`);
+      }
+      ['firstname', 'middlename', 'lastname', 'suffix', 'sex', 'birth', 'baptism',
+        'email', 'cellphone', 'homephone', 'otherphone', 'address1', 'city', 'state', 'postalcode',
+        'familyName', 'group', 'activity', 'clm', 'notes', 'spiritualNotes', 'pioneerText', 'privilegeText',
+      ].forEach(field => prefer(pub, part, field));
+
+      pub.elder = pub.elder || part.elder;
+      pub.ministerialServant = pub.ministerialServant || part.ministerialServant;
+      pub.regularPioneer = pub.regularPioneer || part.regularPioneer;
+      pub.specialPioneer = pub.specialPioneer || part.specialPioneer;
+      pub.fieldMissionary = pub.fieldMissionary || part.fieldMissionary;
+      pub.baptismBlank = pub.baptismBlank || part.baptismBlank;
+      if (part.anointedKnown) {
+        pub.anointed = part.anointed;
+        pub.anointedKnown = true;
+      }
+      pub.reports.push(...part.reports);
+      pub.warnings.push(...part.warnings);
+      for (const member of part.familyMembers) {
+        if (!pub.familyMembers.some(existing => nameKey(existing) === nameKey(member))) pub.familyMembers.push(member);
+      }
+      for (const contact of part.emergencyContacts) {
+        if (!pub.emergencyContacts.some(existing => existing.name === contact.name)) pub.emergencyContacts.push(contact);
+      }
+      if (part.assignments && part.assignments.length) pub.assignments = part.assignments;
+      if (part.congregationName && !pub.congregationName) pub.congregationName = part.congregationName;
+    }
+
+    pub.sources = sources;
+    return finishPublisher(pub);
+  }
+
+  function parseNwsPages(pages) {
+    const groups = new Map();
+    const warnings = [];
+    const unrecognized = [];
+    let congregationName = '';
+    let anonymous = 0;
+
+    for (const page of pages) {
+      const kind = classify(page.items || []);
+      if (!kind) {
+        if (!unrecognized.includes(page.fileName)) unrecognized.push(page.fileName);
+        continue;
+      }
+      const partial = kind === 's21'
+        ? parseS21(page.items, page.fileName)
+        : parsePerson(page.items, page.fileName);
+      if (partial.congregationName && !congregationName) congregationName = partial.congregationName;
+      else if (partial.congregationName && congregationName && partial.congregationName !== congregationName) {
+        warnings.push(`The PDFs name more than one congregation ("${congregationName}" and "${partial.congregationName}").`);
+      }
+      let key = nameKey(partial);
+      if (!key) {
+        anonymous += 1;
+        key = `unknown-${anonymous}`;
+      }
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(partial);
+    }
+
+    const publishers = [];
+    for (const partials of groups.values()) {
+      const pub = mergePartials(partials);
+      warnings.push(...pub.warnings);
+      publishers.push(pub);
+    }
+    publishers.sort((a, b) => `${a.lastname} ${a.firstname}`.localeCompare(`${b.lastname} ${b.firstname}`));
+
+    for (const fileName of unrecognized) {
+      warnings.push(`${fileName} is not an S-21 or a Person Information sheet, so it was skipped.`);
+    }
+
+    return { congregationName, publishers, warnings: dedupe(warnings), unrecognized };
+  }
+
+  function dedupe(list) {
+    const seen = new Set();
+    return list.filter(item => {
+      if (!item || seen.has(item)) return false;
+      seen.add(item);
+      return true;
+    });
+  }
+
+  function emptyPrivileges() {
+    const privileges = {};
+    for (const key of PRIVILEGE_KEYS) privileges[key] = [];
+    return privileges;
+  }
+
+  function hoursNumber(value) {
+    if (value == null || value === '') return 0;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : 0;
+  }
+
+  function formatHours(hours) {
+    if (Number.isInteger(hours)) return String(hours);
+    return String(Math.round(hours * 100) / 100);
+  }
+
+  function publisherRecord(pub, id, addressId, congregationId, emergencyStart) {
+    const contacts = [];
+    let nextId = emergencyStart;
+    for (const contact of pub.emergencyContacts || []) {
+      if (!contact.name || !String(contact.name).trim()) continue;
+      contacts.push({
+        id: nextId++,
+        name: String(contact.name).trim(),
+        line1: null, line2: null, city: null, state: null, postalcode: null, country: null,
+        email: contact.email || null,
+        cellphone: formatPhone(contact.cellphone),
+        homephone: formatPhone(contact.homephone),
+        otherphone: formatPhone(contact.otherphone),
+        comments: null,
+      });
+    }
+    return {
+      record: {
+        id,
+        uuid: uuid(),
+        firstname: pub.firstname || '',
+        lastname: pub.lastname || '',
+        middlename: pub.middlename || null,
+        suffix: pub.suffix || null,
+        sex: pub.sex || null,
+        birth: pub.birth || null,
+        baptism: pub.baptism || null,
+        pioneerid: null,
+        appt: pub.appt || null,
+        email: pub.email || null,
+        cellphone: formatPhone(pub.cellphone),
+        homephone: formatPhone(pub.homephone),
+        otherphone: formatPhone(pub.otherphone),
+        address_id: addressId,
+        comments: pub.comments ? pub.comments : null,
+        congregations_id: congregationId,
+        status: pub.status || null,
+        anointed: !!pub.anointed,
+        emergencycontacts: contacts,
+        tags: [],
+        permissionusergroups: [],
+      },
+      nextEmergencyId: nextId,
+    };
+  }
+
+  function uuid() {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, ch => {
+      const n = Math.random() * 16 | 0;
+      return (ch === 'x' ? n : (n & 0x3 | 0x8)).toString(16);
+    });
+  }
+
+  function buildHourglassJson(model) {
+    const congregationId = 1;
+    const number = parseInt(model.congregationNumber, 10);
+    const addresses = [];
+    const publishers = [];
+    const reports = [];
+    let nextUser = 1;
+    let nextAddress = 1;
+    let nextReport = 1;
+    let nextEmergency = 1;
+
+    const people = [];
+    for (const pub of model.publishers || []) {
+      people.push(pub);
+      for (const member of pub.familyMembers || []) {
+        if (!member.include) continue;
+        people.push({
+          firstname: member.firstname,
+          middlename: member.middlename,
+          lastname: member.lastname,
+          suffix: member.suffix,
+          sex: member.sex,
+          birth: member.birth,
+          baptism: '',
+          anointed: false,
+          status: member.status || null,
+          appt: '',
+          email: member.email,
+          cellphone: member.cellphone,
+          homephone: member.homephone,
+          otherphone: member.otherphone,
+          address1: pub.address1,
+          city: pub.city,
+          state: pub.state,
+          postalcode: pub.postalcode,
+          comments: 'Included from believing family members on the NWS person sheet.',
+          emergencyContacts: [],
+          reports: [],
+        });
+      }
+    }
+
+    for (const pub of people) {
+      let addressId = null;
+      if (pub.address1 || pub.city || pub.state || pub.postalcode) {
+        const existing = addresses.find(addr =>
+          addr.line1 === (pub.address1 || null) &&
+          addr.city === (pub.city || null) &&
+          addr.state === (pub.state || null) &&
+          addr.postalcode === (pub.postalcode || null)
+        );
+        if (existing) addressId = existing.id;
+        else {
+          addressId = nextAddress++;
+          addresses.push({
+            id: addressId,
+            line1: pub.address1 || null,
+            line2: null,
+            city: pub.city || null,
+            state: pub.state || null,
+            postalcode: pub.postalcode || null,
+            country: pub.state ? 'US' : null,
+            location: null,
+          });
+        }
+      }
+
+      const built = publisherRecord(pub, nextUser++, addressId, congregationId, nextEmergency);
+      nextEmergency = built.nextEmergencyId;
+      publishers.push(built.record);
+
+      for (const report of pub.reports || []) {
+        if (report.include === false) continue;
+        const hours = hoursNumber(report.hours);
+        const studies = report.studies == null || report.studies === '' ? null : Number(report.studies);
+        const month = String(report.month).padStart(2, '0');
+        reports.push({
+          id: nextReport++,
+          user: { id: built.record.id },
+          month: Number(report.month),
+          year: Number(report.year),
+          placements: null,
+          videoshowings: null,
+          minutes: Math.round(hours * 60),
+          minutes_as_hours: formatHours(hours),
+          pioneer: report.pioneer || null,
+          returnvisits: null,
+          studies: Number.isFinite(studies) ? studies : null,
+          credithours: null,
+          remarks: report.remarks || null,
+          submitted_month: `${report.year}-${month}`,
+          reported_at: null,
+          reported_by: built.record.id,
+        });
+      }
+    }
+
+    return {
+      congregation: {
+        id: congregationId,
+        number: Number.isFinite(number) ? number : null,
+        name: (model.congregationName || '').trim(),
+        address: null,
+        phone: null,
+        locale: { id: 1, code: 'en', name: 'English', symbol: 'E' },
+      },
+      publishers,
+      addresses,
+      fsGroups: [],
+      attendance: { attendance: [], attendanceGroups: [] },
+      reports,
+      notPublishers: [],
+      monthlyTotals: [],
+      privileges: emptyPrivileges(),
+      territories: [],
+      territoryRecords: [],
+    };
+  }
+
+  function monthLabel(report) {
+    return `${MONTH_ABBR[report.month] || report.month} ${report.year}`;
+  }
+
+  return {
+    parseNwsPages,
+    buildHourglassJson,
+    formatPhone,
+    splitName,
+    monthLabel,
+    PRIVILEGE_KEYS,
+  };
+});
