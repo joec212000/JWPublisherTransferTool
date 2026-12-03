@@ -67,6 +67,33 @@ The included `Dockerfile` makes this ready for deployment on any Docker-compatib
 
 Since all processing is client-side, the server has no access to publisher data regardless of where it is hosted.
 
+### Static hosting on AWS (S3 + CloudFront)
+
+The app has no server-side logic, so it can be served as plain files. `infra/` is an AWS CDK app that creates a private S3 bucket, a CloudFront distribution (the bucket is reachable only through CloudFront), the same security headers the local app sends, and a GitHub Actions deploy role with no stored access keys.
+
+```bash
+# Build the static site into dist/
+python scripts/build_site.py
+
+# One-time: create the infrastructure (needs AWS credentials and `cdk bootstrap aws://ACCOUNT/us-east-1`)
+cd infra && npm install && npx cdk deploy
+```
+
+`cdk deploy` prints the bucket name, distribution ID, and deploy role ARN. Save them as GitHub repository **variables** named `SITE_BUCKET`, `CLOUDFRONT_DISTRIBUTION_ID`, and `AWS_DEPLOY_ROLE_ARN`. After that, every push to `main` runs the tests, builds the site, uploads it, and clears the CloudFront cache (`.github/workflows/deploy-site.yml`).
+
+Custom domain (optional, and required to enforce TLS 1.2 or later):
+
+```bash
+npx cdk deploy \
+  -c domainName=transfer.example.org \
+  -c hostedZoneId=Z0123456789ABC \
+  -c hostedZoneName=example.org
+```
+
+If the account already has a GitHub OIDC provider, add `-c existingGithubOidcProviderArn=arn:aws:iam::ACCOUNT:oidc-provider/token.actions.githubusercontent.com`.
+
+The security headers live in `app/main.py`. After changing them, run `python scripts/export_security_headers.py` to refresh `infra/security-headers.json`; the test suite (`python -m unittest discover -s tests`) fails if the two drift apart.
+
 ## Project Structure
 
 ```
@@ -80,6 +107,12 @@ Since all processing is client-side, the server has no access to publisher data 
 ├── static/
 │   ├── pdf-import.js       # PDF text to Hourglass JSON
 │   └── style.css           # Custom styles
+├── scripts/
+│   ├── build_site.py                # Builds the static site into dist/
+│   └── export_security_headers.py   # Copies app headers to infra/
+├── infra/                  # AWS CDK app: S3 + CloudFront + GitHub deploy role
+├── tests/                  # Header sync test
+├── .github/workflows/deploy-site.yml
 ├── requirements.txt
 ├── Dockerfile
 └── README.md

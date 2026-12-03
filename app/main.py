@@ -42,7 +42,9 @@ SECURITY_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
     # Only honored by browsers over HTTPS; ignored on plain-HTTP local use.
-    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    # No includeSubDomains: the static site may live on a domain that also
+    # hosts other things.
+    "Strict-Transport-Security": "max-age=31536000",
 }
 
 

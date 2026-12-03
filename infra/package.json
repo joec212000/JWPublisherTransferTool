@@ -1,0 +1,22 @@
+{
+  "name": "jw-transfer-tool-infra",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Static hosting for the JW Publisher Transfer Tool (private S3 + CloudFront).",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "synth": "cdk synth --strict",
+    "diff": "cdk diff",
+    "deploy": "cdk deploy"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.278.0",
+    "constructs": "^10.8.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "aws-cdk": "^2.1149.0",
+    "tsx": "^4.23.0",
+    "typescript": "~5.9.0"
+  }
+}

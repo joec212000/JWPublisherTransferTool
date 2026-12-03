@@ -2,3 +2,8 @@ __pycache__/
 *.pyc
 .env
 .venv/
+
+dist/
+node_modules/
+cdk.out/
+infra/*.js
