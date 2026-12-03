@@ -14,6 +14,9 @@ Safeguards built into the pages:
 
 - **Only the people you select are exported.** The transfer file holds the selected publishers, their address, emergency contacts, reports and privileges. Other publishers, attendance, groups, territories, totals, tags and the congregation's address and phone are left out. The free-text comments field is off unless you tick it.
 - **Uploaded files are treated as untrusted.** Publisher ids must be whole numbers, and text from a file is always escaped before it is shown.
+- **Size limits.** Files over 25 MB (Hourglass export or a single PDF), more than 40 PDFs at once, or PDFs with more than 300 pages in one file are refused with a message that says why. The limits live in `static/limits.js` and are unit tested. They protect the visitor's browser tab, not a server.
+- **Clear "check these" notes.** After reading PDFs, the review screen lists what may be wrong or missing, grouped by person: files that were skipped or only partly read, PDFs that disagree, months with missing or very high hours, and a guessed status. The rules are in `reviewNotes` in `static/pdf-import.js`. A note with `check` severity affects the import; a `note` is for information only.
+- **A reminder to delete the saved files.** The help page (section 1) explains that downloads and the Hourglass export stay on the computer until they are deleted.
 - **No inline scripts or styles.** The Content Security Policy allows neither `'unsafe-inline'` nor `'unsafe-eval'`, so even a crafted file cannot run code or inject styling into the page. Tests fail if an inline script, `onclick` attribute, `<style>` element or `style=""` attribute is added.
 
 ## How It Works
@@ -136,6 +139,7 @@ The security headers live in `app/main.py`. After changing them, run `python scr
 ├── static/
 │   ├── export-app.js       # Export page logic (selection, letters, download)
 │   ├── export-filter.js    # What goes into a transfer file (unit tested)
+│   ├── limits.js           # File size and count limits, plain-language errors (unit tested)
 │   ├── import-app.js       # PDF import page logic
 │   ├── pdf-import.js       # PDF text to Hourglass JSON
 │   ├── dom-events.js       # Event handling (no inline onclick attributes)

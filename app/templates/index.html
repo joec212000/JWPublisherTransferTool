@@ -84,7 +84,7 @@
           <input id="file-input" type="file" accept=".json" class="hidden" />
         </div>
 
-        <div id="upload-error" class="hidden mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm"></div>
+        <div id="upload-error" class="hidden mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm" role="alert"></div>
       </div>
     </section>
 
@@ -173,6 +173,8 @@
             <p class="text-gray-600">Only the publishers you selected: their personal details, emergency contacts, address, field service reports and privileges.</p>
             <p class="font-medium text-gray-800 mt-3 mb-1">Left out on purpose</p>
             <p class="text-gray-600">Everyone else in the congregation, plus attendance, field service groups, territories, monthly totals, tags, permission groups, and the congregation's address and phone.</p>
+            <p class="font-medium text-gray-800 mt-3 mb-1">When you are done</p>
+            <p class="text-gray-600">The downloaded files, and the Hourglass export you uploaded, stay on this computer until you delete them. <a href="/help#delete-downloads" class="text-brand-600 hover:underline">What to delete</a></p>
           </div>
           <label class="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-4 cursor-pointer">
             <input id="opt-comments" type="checkbox" class="mt-0.5 w-4 h-4 rounded border-gray-300 text-brand-600 focus:ring-brand-500" />
@@ -231,6 +233,7 @@
   </footer>
 
 <script src="/static/dom-events.js"></script>
+<script src="/static/limits.js"></script>
 <script src="/static/export-filter.js"></script>
 <script src="/static/export-app.js"></script>
 </body>

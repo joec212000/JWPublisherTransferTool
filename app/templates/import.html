@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Import PDFs &middot; JW Publisher Transfer Tool</title>
   <script type="module" src="/static/pdfjs-loader.js"></script>
+  <script src="/static/limits.js"></script>
   <script src="/static/pdf-import.js"></script>
   <link rel="stylesheet" href="/static/style.css" />
   <link rel="stylesheet" href="/static/tailwind.css" />
@@ -59,7 +60,7 @@
         </div>
 
         <ul id="file-list" class="mt-4 space-y-1 text-sm text-gray-600"></ul>
-        <div id="upload-error" class="hidden mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm"></div>
+        <div id="upload-error" class="hidden mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm space-y-1" role="alert"></div>
 
         <div class="flex justify-end mt-6">
           <button id="btn-review" data-click="reviewFiles" disabled
@@ -94,10 +95,10 @@
           </div>
         </div>
 
-        <p class="text-xs text-gray-400 mt-3">Download saves one Hourglass JSON file, the same kind as Transfer_Last_First_date.json. Import that file into Hourglass. A month that is blank on the card is left out.</p>
+        <p class="text-xs text-gray-400 mt-3">Download saves one Hourglass JSON file, the same kind as Transfer_Last_First_date.json. Import that file into Hourglass. A month that is blank on the card is left out. When you are finished, delete the downloaded file and the PDFs from this computer. <a href="/help#delete-downloads" class="text-brand-600 hover:underline">Why and how</a></p>
       </div>
 
-      <div id="warning-box" class="hidden mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-900 space-y-1"></div>
+      <div id="warning-box" class="hidden mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-900"></div>
       <div id="publisher-cards" class="space-y-4"></div>
 
       <div class="flex justify-end gap-2 mt-4 mb-8">

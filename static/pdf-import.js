@@ -229,10 +229,10 @@
     }
 
     if (blankYearBlock) {
-      pub.warnings.push('A service-year grid on the S-21 had no year printed, so those months were skipped.');
+      pub.warnings.push(`${fileName}: a service-year grid on the S-21 has no year printed, so its months were left out. Add them by hand if you need them.`);
     }
     if (!pub.firstname && !pub.lastname) {
-      pub.warnings.push(`No publisher name was found on an S-21 page in ${fileName}.`);
+      pub.warnings.push(`No publisher name could be read from the S-21 in ${fileName}. Type the name in below.`);
     }
     return pub;
   }
@@ -333,7 +333,7 @@
     ).filter(Boolean);
 
     if (!pub.firstname && !pub.lastname) {
-      pub.warnings.push(`No publisher name was found on the person sheet in ${fileName}.`);
+      pub.warnings.push(`No publisher name could be read from the person sheet in ${fileName}. Type the name in below.`);
     }
     return pub;
   }
@@ -486,15 +486,44 @@ function familyKey(member) {
     .join('|');
 }
 
+  const FIELD_LABELS = {
+    firstname: 'First name', middlename: 'Middle name', lastname: 'Last name', suffix: 'Suffix',
+    sex: 'Sex', birth: 'Date of birth', baptism: 'Date of baptism',
+    email: 'Email', cellphone: 'Mobile phone', homephone: 'Home phone', otherphone: 'Other phone',
+    address1: 'Address', city: 'City', state: 'State', postalcode: 'Postal code',
+    familyName: 'Family name', group: 'Field service group', activity: 'Activity',
+    clm: 'CLM student', notes: 'Notes', spiritualNotes: 'Spiritual notes',
+    pioneerText: 'Pioneer status', privilegeText: 'Privileges',
+  };
+
+  // Same value, written differently: capital letters, spacing, punctuation, phone formatting.
+  function sameValue(field, a, b) {
+    const strip = /phone/i.test(field)
+      ? value => String(value).replace(/\D/g, '')
+      : value => String(value).toLowerCase().replace(/[^a-z0-9]/g, '');
+    return strip(a) === strip(b);
+  }
+
   function prefer(target, source, field) {
     const value = source[field];
     if (value == null || value === '') return;
     if (target[field] == null || target[field] === '') target[field] = value;
-    else if (String(target[field]) !== String(value)) {
+    else if (!sameValue(field, target[field], value)) {
       target.warnings.push(
-        `${field} differs between the PDFs ("${target[field]}" and "${value}"). The first value was kept.`
+        `${FIELD_LABELS[field] || field} is different on the two PDFs: "${target[field]}" and "${value}". ` +
+        `"${target[field]}" is being used. Change it in the form below if that is wrong.`
       );
     }
+  }
+
+  function describeMonth(report) {
+    const hours = report.hours == null ? 'no hours' : `${formatHoursText(report.hours)} h`;
+    const studies = report.studies == null ? '' : `, ${report.studies} stud${report.studies === 1 ? 'y' : 'ies'}`;
+    return hours + studies;
+  }
+
+  function formatHoursText(hours) {
+    return Number.isInteger(hours) ? String(hours) : String(Math.round(hours * 100) / 100);
   }
 
   function finishPublisher(pub) {
@@ -521,11 +550,20 @@ function familyKey(member) {
     }
 
     pub.reports.sort((a, b) => (a.year - b.year) || (a.month - b.month));
-    const seen = new Set();
+    const seen = new Map();
     pub.reports = pub.reports.filter(report => {
       const key = `${report.year}-${report.month}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
+      const first = seen.get(key);
+      if (first) {
+        if (first.hours !== report.hours || first.studies !== report.studies) {
+          pub.warnings.push(
+            `${MONTH_ABBR[report.month]} ${report.year} is on more than one S-21 with different numbers ` +
+            `(${describeMonth(first)} and ${describeMonth(report)}). The first is being used. Check that row in the table below.`
+          );
+        }
+        return false;
+      }
+      seen.set(key, report);
       return true;
     });
 
@@ -582,6 +620,8 @@ function familyKey(member) {
     }
 
     pub.sources = sources;
+    pub.hasS21 = partials.some(item => item.source === 's21');
+    pub.hasPerson = partials.some(item => item.source === 'person');
     return finishPublisher(pub);
   }
 
@@ -606,42 +646,154 @@ function familyKey(member) {
     return out;
   }
 
+  const MAX_NAMELESS_PER_FILE = 5;
+
   function parseNwsPages(pages) {
     const groups = new Map();
     const warnings = [];
-    const unrecognized = [];
+    const files = new Map();
     let congregationName = '';
     let anonymous = 0;
 
     for (const rawPage of pages) {
       const page = Object.assign({}, rawPage, { items: normalizeItems(rawPage.items || []) });
+      if (!files.has(page.fileName)) files.set(page.fileName, { recognized: 0, skipped: [], withText: 0, blank: 0, nameless: [] });
+      const stats = files.get(page.fileName);
+      if (page.items.length) stats.withText += 1;
       const kind = classify(page.items);
       if (!kind) {
-        if (!unrecognized.includes(page.fileName)) unrecognized.push(page.fileName);
+        stats.skipped.push(page.pageNumber);
         continue;
       }
+      stats.recognized += 1;
       const partial = kind === 's21'
         ? parseS21(page.items, page.fileName)
         : parsePerson(page.items, page.fileName);
+      // An S-21 with no name, no dates and no months is an empty form. Skip it
+      // instead of making a blank publisher out of it.
+      if (kind === 's21' && !partial.firstname && !partial.lastname && !partial.birth &&
+          !partial.baptism && !partial.reports.length) {
+        stats.blank += 1;
+        continue;
+      }
       if (partial.congregationName && !congregationName) congregationName = partial.congregationName;
-      let key = nameKey(partial);
+      const key = nameKey(partial);
       if (!key) {
-        anonymous += 1;
-        key = `unknown-${anonymous}`;
+        // Cannot be matched with anything else. Decided per file below.
+        stats.nameless.push(partial);
+        continue;
       }
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(partial);
+    }
+
+    // A few pages with no readable name each become their own card to fix by
+    // hand. Dozens means the file is laid out differently from what the reader
+    // expects, and dozens of empty cards would only bury the real ones.
+    for (const [fileName, stats] of files) {
+      if (stats.nameless.length > MAX_NAMELESS_PER_FILE) {
+        warnings.push(
+          `${fileName}: ${stats.nameless.length} pages have no name the tool can read, so they were skipped. ` +
+          'This usually means the PDF is laid out differently from an NW Scheduler printout. ' +
+          'Print the S-21 straight from NW Scheduler and try again.'
+        );
+        continue;
+      }
+      for (const partial of stats.nameless) {
+        anonymous += 1;
+        groups.set(`unknown-${anonymous}`, [partial]);
+      }
     }
 
 const publishers = [];
   for (const partials of groups.values()) publishers.push(mergePartials(partials));
     publishers.sort((a, b) => `${a.lastname} ${a.firstname}`.localeCompare(`${b.lastname} ${b.firstname}`));
 
-    for (const fileName of unrecognized) {
-      warnings.push(`${fileName} is not an S-21 or a Person Information sheet, so it was skipped.`);
+    const unrecognized = [];
+    for (const [fileName, stats] of files) {
+      if (stats.blank) {
+        warnings.push(
+          `${fileName}: ${stats.blank} empty S-21 page${stats.blank === 1 ? '' : 's'} (no name and no months) ${stats.blank === 1 ? 'was' : 'were'} skipped.`
+        );
+      }
+      if (stats.recognized === 0) {
+        unrecognized.push(fileName);
+        warnings.push(stats.withText === 0
+          ? `${fileName} has no text that can be read. If it is a scan or a photo of a printout, it cannot be used. Save or print the PDF straight from NW Scheduler instead.`
+          : `${fileName} is not an S-21 or a Person Information sheet, so the whole file was skipped.`);
+      } else if (stats.skipped.length) {
+        const list = stats.skipped.join(', ');
+        warnings.push(
+          `${fileName}: page${stats.skipped.length === 1 ? '' : 's'} ${list} ${stats.skipped.length === 1 ? 'was' : 'were'} not recognized and ` +
+          `${stats.skipped.length === 1 ? 'was' : 'were'} skipped. The other pages were used. If ${stats.skipped.length === 1 ? 'that page' : 'those pages'} ` +
+          'continue a person sheet, add the missing details by hand.'
+        );
+      }
     }
 
     return { congregationName, publishers, warnings: dedupe(warnings), unrecognized };
+  }
+
+  /**
+   * Everything the user should look at before downloading, in plain language.
+   * severity 'check'  = something may be wrong or missing and affects the import.
+   * severity 'note'   = good to know, nothing is wrong.
+   * Returns { general: [{severity, text}], publishers: [{index, name, notes}], checkCount, noteCount }.
+   */
+  function reviewNotes(model) {
+    const general = dedupe(model.warnings || []).map(text => ({ severity: 'check', text }));
+    const publishers = [];
+    (model.publishers || []).forEach((pub, index) => {
+      const notes = [];
+      const check = text => notes.push({ severity: 'check', text });
+      const note = text => notes.push({ severity: 'note', text });
+
+      for (const text of dedupe(pub.warnings || [])) check(text);
+
+      if (pub.hasS21 === false) {
+        check('There is no S-21 for this person, so no field service reports will be imported. Add their S-21 PDF to include the months.');
+      } else if (pub.hasS21 && !pub.reports.length) {
+        note('The S-21 had no months filled in, so there are no field service reports to import.');
+      }
+      if (pub.hasPerson === false) {
+        note('There is no Person Information sheet for this person, so the address, phone numbers, emergency contacts and family are empty. Add that PDF if you want them.');
+      }
+
+      const blank = pub.reports.filter(report => report.include && report.hoursBlank);
+      if (blank.length) {
+        const months = blank.map(monthLabel).join(', ');
+        check(
+          `${blank.length} month${blank.length === 1 ? ' has' : 's have'} the "shared in ministry" box checked but no hours printed (${months}). ` +
+          'They are highlighted in the table and will import as 0 hours unless you fill them in.'
+        );
+      }
+      const impossible = pub.reports.filter(report => report.include && Number(report.hours) > 744);
+      const high = pub.reports.filter(report => report.include && Number(report.hours) > 300 && Number(report.hours) <= 744);
+      if (impossible.length) {
+        check(`${impossible.map(monthLabel).join(', ')}: more hours than there are in a month. This is probably a typing mistake on the S-21. Correct it in the table.`);
+      }
+      if (high.length) {
+        check(`${high.map(monthLabel).join(', ')}: the hours are unusually high (over 300). Make sure the number was read correctly.`);
+      }
+
+      if (!pub.baptism && pub.status === 'Baptized Publisher') {
+        check('The status is Baptized Publisher, but no baptism date was found. Check the status and enter the date if you have it.');
+      }
+      if (!pub.sex) note('Sex is not set. Choose it before you download.');
+      if (!pub.birth) note('No date of birth was found.');
+
+      if (notes.length) {
+        const name = [pub.firstname, pub.lastname].filter(Boolean).join(' ') || `Publisher ${index + 1}`;
+        publishers.push({ index, name, notes });
+      }
+    });
+    const all = general.concat(...publishers.map(entry => entry.notes));
+    return {
+      general,
+      publishers,
+      checkCount: all.filter(entry => entry.severity === 'check').length,
+      noteCount: all.filter(entry => entry.severity === 'note').length,
+    };
   }
 
   function dedupe(list) {
@@ -1195,6 +1347,7 @@ const publishers = [];
   return {
     parseNwsPages,
     normalizeItems,
+    reviewNotes,
     buildHourglassJson,
     buildNwsCsvs,
     buildNwsTransfer,
