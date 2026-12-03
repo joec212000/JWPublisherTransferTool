@@ -25,8 +25,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - run: pip install -r requirements.txt
       - run: python -m unittest discover -s tests -v
+      # static/tailwind.css is generated and committed. Rebuild it and fail if the
+      # committed copy is out of date with the templates or the Tailwind config.
+      - name: Check the compiled CSS is current
+        run: |
+          npm ci --ignore-scripts --prefix vendor
+          python scripts/build_css.py
+          git diff --exit-code static/tailwind.css
 
   deploy:
     needs: test
