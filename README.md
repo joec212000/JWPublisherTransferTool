@@ -14,7 +14,7 @@ Safeguards built into the pages:
 
 - **Only the people you select are exported.** The transfer file holds the selected publishers, their address, emergency contacts, reports and privileges. Other publishers, attendance, groups, territories, totals, tags and the congregation's address and phone are left out. The free-text comments field is off unless you tick it.
 - **Uploaded files are treated as untrusted.** Publisher ids must be whole numbers, and text from a file is always escaped before it is shown.
-- **No inline scripts.** The Content Security Policy does not allow `'unsafe-inline'` or `'unsafe-eval'` for scripts, so even a crafted file cannot run code in the page. Tests fail if an inline script or `onclick` attribute is added.
+- **No inline scripts or styles.** The Content Security Policy allows neither `'unsafe-inline'` nor `'unsafe-eval'`, so even a crafted file cannot run code or inject styling into the page. Tests fail if an inline script, `onclick` attribute, `<style>` element or `style=""` attribute is added.
 
 ## How It Works
 
@@ -110,6 +110,17 @@ python -m unittest discover -s tests   # fails if a vendored file does not match
 
 After a pdf.js upgrade, check a few real S-21 and Person Information PDFs on the import page. Newer pdf.js versions have changed how text is split into pieces before (see `normalizeItems` in `static/pdf-import.js`).
 
+### Changing the styles
+
+The pages use Tailwind utility classes. They are compiled ahead of time into `static/tailwind.css` (about 17 KB), so the browser never builds styles itself and the Content Security Policy can forbid inline styles. After adding or changing a class in a template or a script under `static/`, rebuild and commit the file:
+
+```bash
+cd vendor && npm ci --ignore-scripts && cd ..   # once
+python scripts/build_css.py                      # rewrites static/tailwind.css
+```
+
+Theme colours live in `styles/tailwind.config.js`; hand-written rules stay in `static/style.css`. Do not add `<style>` elements or `style=""` attributes: the browser will block them and a test fails. CI rebuilds the CSS and fails if the committed file is stale.
+
 The security headers live in `app/main.py`. After changing them, run `python scripts/export_security_headers.py` to refresh `infra/security-headers.json`; the test suite (`python -m unittest discover -s tests`) fails if the two drift apart.
 
 ## Project Structure
@@ -128,9 +139,11 @@ The security headers live in `app/main.py`. After changing them, run `python scr
 │   ├── import-app.js       # PDF import page logic
 │   ├── pdf-import.js       # PDF text to Hourglass JSON
 │   ├── dom-events.js       # Event handling (no inline onclick attributes)
-│   ├── tailwind-config.js  # Shared Tailwind theme
+│   ├── tailwind.css        # Compiled Tailwind (generated, committed)
 │   └── style.css           # Custom styles
+├── styles/                 # Tailwind input and config (theme colours)
 ├── scripts/
+│   ├── build_css.py                 # Compiles Tailwind into static/tailwind.css
 │   ├── build_site.py                # Builds the static site into dist/ (hashed asset URLs)
 │   ├── export_security_headers.py   # Copies app headers to infra/
 │   └── update_vendor.py             # Copies jsPDF and pdf.js from vendor/ into static/vendor/
@@ -146,6 +159,6 @@ The security headers live in `app/main.py`. After changing them, run `python scr
 ## Tech Stack
 
 - **FastAPI** -- Serves the static page
-- **Tailwind CSS** -- Styling (served with the app, not from a CDN)
+- **Tailwind CSS** -- Styling, compiled ahead of time into one small file (no runtime, no CDN)
 - **Vanilla JavaScript** -- All data parsing, filtering, and export logic runs in the browser
 - No database required -- fully stateless, zero server-side data processing

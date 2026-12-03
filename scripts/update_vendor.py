@@ -29,8 +29,8 @@ COPIES = [
     ("pdfjs-dist/LICENSE", "LICENSE.pdfjs"),
 ]
 
-# Vendored by hand, not from npm. Listed so the checksum file covers everything.
-UNMANAGED = ["tailwind.js"]
+# Nothing is vendored by hand any more. Add names here only if that changes.
+UNMANAGED: list[str] = []
 
 
 def sha256(path: Path) -> str:

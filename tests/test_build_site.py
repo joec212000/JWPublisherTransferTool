@@ -14,6 +14,12 @@ class BuildSite(unittest.TestCase):
     def setUpClass(cls):
         cls.dist = build_site.build()
 
+    def test_compiled_css_is_linked_and_hashed(self):
+        for name in ("index.html", "import.html", "help.html"):
+            html = (self.dist / name).read_text()
+            self.assertRegex(html, r'href="/static/tailwind\.css\?v=[0-9a-f]{10}"', name)
+            self.assertNotIn("tailwind.js", html, name)
+
     def test_pages_and_assets_exist(self):
         for name in ("index.html", "import.html", "help.html"):
             self.assertTrue((self.dist / name).exists(), name)
