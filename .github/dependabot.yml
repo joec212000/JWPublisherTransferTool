@@ -1,0 +1,21 @@
+version: 2
+updates:
+  # Browser libraries copied into static/vendor (jsPDF, pdf.js).
+  # After merging an update: cd vendor && npm ci --ignore-scripts && cd .. && python scripts/update_vendor.py
+  - package-ecosystem: npm
+    directory: /vendor
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: npm
+    directory: /infra
+    schedule:
+      interval: monthly
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

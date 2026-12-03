@@ -585,6 +585,27 @@ function familyKey(member) {
     return finishPublisher(pub);
   }
 
+  // Different pdf.js versions disagree on whether a label and its colon are one
+  // text item ("Name:") or two ("Name", ":"). The parser looks labels up by their
+  // exact text, so always use the two-item form.
+  function normalizeItems(items) {
+    const out = [];
+    for (const item of items) {
+      const text = item.text;
+      if (typeof text === 'string' && text.length > 1 && text.endsWith(':')) {
+        const label = text.slice(0, -1).trimEnd();
+        if (label) {
+          out.push(Object.assign({}, item, { text: label }));
+          const width = Number.isFinite(item.width) ? item.width : 0;
+          out.push(Object.assign({}, item, { text: ':', x: item.x + Math.max(width - 3, label.length * 4) }));
+          continue;
+        }
+      }
+      out.push(item);
+    }
+    return out;
+  }
+
   function parseNwsPages(pages) {
     const groups = new Map();
     const warnings = [];
@@ -592,8 +613,9 @@ function familyKey(member) {
     let congregationName = '';
     let anonymous = 0;
 
-    for (const page of pages) {
-      const kind = classify(page.items || []);
+    for (const rawPage of pages) {
+      const page = Object.assign({}, rawPage, { items: normalizeItems(rawPage.items || []) });
+      const kind = classify(page.items);
       if (!kind) {
         if (!unrecognized.includes(page.fileName)) unrecognized.push(page.fileName);
         continue;
@@ -1172,6 +1194,7 @@ const publishers = [];
 
   return {
     parseNwsPages,
+    normalizeItems,
     buildHourglassJson,
     buildNwsCsvs,
     buildNwsTransfer,

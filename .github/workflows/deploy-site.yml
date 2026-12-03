@@ -46,15 +46,23 @@ jobs:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      # One day for vendored libraries, five minutes for pages and our own JS.
-      - name: Upload vendor files
+      # Asset URLs carry a content hash (?v=...), so they can be cached for a year.
+      # Pages are cached for five minutes. Assets go up first so a page never
+      # points at a file that is not there yet.
+      - name: Upload scripts, styles and libraries
         run: |
-          aws s3 sync dist/static/vendor "s3://${{ vars.SITE_BUCKET }}/static/vendor" \
-            --delete --cache-control "public, max-age=86400"
-      - name: Upload everything else
+          aws s3 sync dist/static "s3://${{ vars.SITE_BUCKET }}/static" \
+            --delete --cache-control "public, max-age=31536000, immutable"
+      - name: Set the JavaScript type on module files
+        run: |
+          aws s3 cp dist/static/vendor "s3://${{ vars.SITE_BUCKET }}/static/vendor" \
+            --recursive --exclude "*" --include "*.mjs" \
+            --content-type "text/javascript" \
+            --cache-control "public, max-age=31536000, immutable"
+      - name: Upload pages
         run: |
           aws s3 sync dist "s3://${{ vars.SITE_BUCKET }}" \
-            --delete --exclude "static/vendor/*" \
+            --delete --exclude "static/*" \
             --cache-control "public, max-age=300"
       - name: Invalidate CloudFront
         run: |

@@ -1,4 +1,8 @@
-pdfjsLib.GlobalWorkerOptions.workerSrc = '/static/vendor/pdf.worker.min.js';
+// pdf.js loads as a module (static/pdfjs-loader.js) after this file runs.
+const pdfjsReady = new Promise(resolve => {
+  if (window.pdfjsLib) resolve(window.pdfjsLib);
+  else window.addEventListener('pdfjs-ready', () => resolve(window.pdfjsLib), { once: true });
+});
 
 const STATUS_OPTIONS = [
   'Regular Pioneer', 'Special Pioneer', 'Continuous Auxiliary Pioneer',
@@ -92,22 +96,37 @@ async function reviewFiles() {
 
 async function extractPages(file) {
   const data = new Uint8Array(await file.arrayBuffer());
-  const doc = await pdfjsLib.getDocument({ data, disableFontFace: true, isEvalSupported: false }).promise;
+  const pdfjs = await pdfjsReady;
+  // Text only: no scripting, no WebAssembly image decoders, no font loading.
+  const task = pdfjs.getDocument({
+    data,
+    disableFontFace: true,
+    isEvalSupported: false,
+    useWasm: false,
+    enableScripting: false,
+  });
   const pages = [];
-  for (let number = 1; number <= doc.numPages; number++) {
-    const page = await doc.getPage(number);
-    const viewport = page.getViewport({ scale: 1 });
-    const content = await page.getTextContent();
-    const items = [];
-    for (const item of content.items) {
-      if (!item.str || !item.str.trim()) continue;
-      items.push({
-        text: item.str.trim(),
-        x: item.transform[4],
-        y: viewport.height - item.transform[5],
-      });
+  try {
+    const doc = await task.promise;
+    for (let number = 1; number <= doc.numPages; number++) {
+      const page = await doc.getPage(number);
+      const viewport = page.getViewport({ scale: 1 });
+      const content = await page.getTextContent();
+      const items = [];
+      for (const item of content.items) {
+        if (!item.str || !item.str.trim()) continue;
+        items.push({
+          text: item.str.trim(),
+          x: item.transform[4],
+          y: viewport.height - item.transform[5],
+          width: item.width,
+        });
+      }
+      pages.push({ fileName: file.name, pageNumber: number, items });
+      page.cleanup();
     }
-    pages.push({ fileName: file.name, pageNumber: number, items });
+  } finally {
+    await task.destroy();
   }
   return pages;
 }

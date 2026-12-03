@@ -1,0 +1,10 @@
+{
+  "name": "jw-transfer-tool-vendor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Third-party browser libraries copied into static/vendor by scripts/update_vendor.py. Kept here so Dependabot can report vulnerable versions.",
+  "dependencies": {
+    "jspdf": "4.2.1",
+    "pdfjs-dist": "6.5.438"
+  }
+}
