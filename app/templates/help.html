@@ -5,18 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>User Guide &middot; JW Publisher Transfer Tool</title>
   <script src="/static/vendor/tailwind.js"></script>
+  <script src="/static/tailwind-config.js"></script>
   <link rel="stylesheet" href="/static/style.css" />
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            brand: { 50: '#eef2ff', 100: '#e0e7ff', 200: '#c7d2fe', 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca' }
-          }
-        }
-      }
-    }
-  </script>
 </head>
 <body class="bg-gray-50 min-h-screen">
 
@@ -210,6 +200,18 @@
           publisher(s), their address and contact details, and their field service reports &mdash; formatted so
           New World Scheduler can import it. The file is named for the publisher and date, e.g.
           <code class="px-1 py-0.5 bg-gray-100 rounded text-sm">Transfer_Gills_Joe_2026-07-29.json</code>.</span>
+        </li>
+        <li class="flex gap-3">
+          <span class="text-brand-600 font-bold">&bull;</span>
+          <span><strong>What is left out:</strong> Nobody else in the congregation is in the file, and neither
+          are attendance, field service groups, territories, monthly totals, tags, permission groups, or the
+          congregation's address and phone. The screen above the download button repeats this.</span>
+        </li>
+        <li class="flex gap-3">
+          <span class="text-brand-600 font-bold">&bull;</span>
+          <span><strong>Include each publisher's comments field:</strong> Off by default. The comments field in
+          Hourglass is free text and may hold private notes, so it only goes into the file if you tick this box.
+          The screen tells you how many of the selected publishers have a comment.</span>
         </li>
         <li class="flex gap-3">
           <span class="text-brand-600 font-bold">&bull;</span>

@@ -5,20 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Import PDFs &middot; JW Publisher Transfer Tool</title>
   <script src="/static/vendor/tailwind.js"></script>
+  <script src="/static/tailwind-config.js"></script>
   <script src="/static/vendor/pdf.min.js"></script>
   <script src="/static/pdf-import.js"></script>
   <link rel="stylesheet" href="/static/style.css" />
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            brand: { 50: '#eef2ff', 100: '#e0e7ff', 200: '#c7d2fe', 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca' }
-          }
-        }
-      }
-    }
-  </script>
 </head>
 <body class="bg-gray-50 min-h-screen">
 
@@ -73,7 +63,7 @@
         <div id="upload-error" class="hidden mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm"></div>
 
         <div class="flex justify-end mt-6">
-          <button id="btn-review" onclick="reviewFiles()" disabled
+          <button id="btn-review" data-click="reviewFiles" disabled
             class="px-6 py-2.5 text-sm font-medium text-white bg-brand-600 rounded-lg hover:bg-brand-700 transition disabled:opacity-40 disabled:cursor-not-allowed">
             Review import &rarr;
           </button>
@@ -94,11 +84,11 @@
             <p id="review-summary" class="text-sm text-gray-500 mt-1"></p>
           </div>
           <div class="flex gap-2">
-            <button onclick="backToFiles()"
+            <button data-click="backToFiles"
               class="px-4 py-2 text-sm font-medium text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition">
               &larr; PDFs
             </button>
-            <button onclick="downloadHourglass()"
+            <button data-click="downloadHourglass"
               class="px-5 py-2 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 transition">
               Download Hourglass JSON
             </button>
@@ -112,11 +102,11 @@
       <div id="publisher-cards" class="space-y-4"></div>
 
       <div class="flex justify-end gap-2 mt-4 mb-8">
-        <button onclick="backToFiles()"
+        <button data-click="backToFiles"
           class="px-4 py-2.5 text-sm font-medium text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition">
           &larr; PDFs
         </button>
-        <button onclick="downloadHourglass()"
+        <button data-click="downloadHourglass"
           class="px-6 py-2.5 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 transition">
           Download Hourglass JSON
         </button>
@@ -129,416 +119,7 @@
     <p class="mt-1">All data is processed locally in your browser. No publisher information is sent to any server.</p>
   </footer>
 
-<script>
-pdfjsLib.GlobalWorkerOptions.workerSrc = '/static/vendor/pdf.worker.min.js';
-
-const STATUS_OPTIONS = [
-  'Regular Pioneer', 'Special Pioneer', 'Continuous Auxiliary Pioneer',
-  'Auxiliary Pioneer', 'Baptized Publisher', 'Unbaptized Publisher',
-];
-const PIONEER_OPTIONS = [
-  ['', 'Publisher'],
-  ['Regular', 'Regular pioneer'],
-  ['Auxiliary', 'Auxiliary pioneer'],
-];
-
-let queuedFiles = [];
-let model = null;
-
-const dropZone = document.getElementById('drop-zone');
-const fileInput = document.getElementById('file-input');
-
-dropZone.addEventListener('click', () => fileInput.click());
-dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
-dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
-dropZone.addEventListener('drop', e => {
-  e.preventDefault();
-  dropZone.classList.remove('dragover');
-  addFiles(e.dataTransfer.files);
-});
-fileInput.addEventListener('change', () => {
-  addFiles(fileInput.files);
-  fileInput.value = '';
-});
-
-function addFiles(fileList) {
-  const err = document.getElementById('upload-error');
-  err.classList.add('hidden');
-  const incoming = [...fileList];
-  const rejected = incoming.filter(file => !/\.pdf$/i.test(file.name) && file.type !== 'application/pdf');
-  if (rejected.length) {
-    err.textContent = 'Only PDF files can be read. ' + rejected.map(file => file.name).join(', ') + ' was skipped.';
-    err.classList.remove('hidden');
-  }
-  for (const file of incoming) {
-    if (rejected.includes(file)) continue;
-    if (!queuedFiles.some(existing => existing.name === file.name && existing.size === file.size)) {
-      queuedFiles.push(file);
-    }
-  }
-  renderFileList();
-}
-
-function renderFileList() {
-  const list = document.getElementById('file-list');
-  list.innerHTML = queuedFiles.map((file, index) =>
-    `<li class="flex items-center justify-between gap-3 bg-gray-50 rounded-lg px-3 py-2">
-      <span class="truncate">${escapeHtml(file.name)}</span>
-      <button type="button" class="text-gray-400 hover:text-red-600 text-xs" onclick="removeFile(${index})">Remove</button>
-    </li>`
-  ).join('');
-  document.getElementById('btn-review').disabled = queuedFiles.length === 0;
-}
-
-function removeFile(index) {
-  queuedFiles.splice(index, 1);
-  renderFileList();
-}
-
-async function reviewFiles() {
-  const err = document.getElementById('upload-error');
-  err.classList.add('hidden');
-  const button = document.getElementById('btn-review');
-  button.disabled = true;
-  button.textContent = 'Reading PDFs…';
-  try {
-    const pages = [];
-    for (const file of queuedFiles) pages.push(...await extractPages(file));
-    model = PdfImport.parseNwsPages(pages);
-    model.congregationNumber = '';
-    if (!model.publishers.length) {
-      throw new Error('No S-21 or Person Information sheet was found in those PDFs.');
-    }
-    renderReview();
-    document.getElementById('step-upload').classList.add('hidden');
-    document.getElementById('step-review').classList.remove('hidden');
-    window.scrollTo(0, 0);
-  } catch (error) {
-    err.textContent = error.message || 'Could not read those PDFs.';
-    err.classList.remove('hidden');
-  } finally {
-    button.disabled = queuedFiles.length === 0;
-    button.textContent = 'Review import →';
-  }
-}
-
-async function extractPages(file) {
-  const data = new Uint8Array(await file.arrayBuffer());
-  const doc = await pdfjsLib.getDocument({ data, disableFontFace: true, isEvalSupported: false }).promise;
-  const pages = [];
-  for (let number = 1; number <= doc.numPages; number++) {
-    const page = await doc.getPage(number);
-    const viewport = page.getViewport({ scale: 1 });
-    const content = await page.getTextContent();
-    const items = [];
-    for (const item of content.items) {
-      if (!item.str || !item.str.trim()) continue;
-      items.push({
-        text: item.str.trim(),
-        x: item.transform[4],
-        y: viewport.height - item.transform[5],
-      });
-    }
-    pages.push({ fileName: file.name, pageNumber: number, items });
-  }
-  return pages;
-}
-
-function backToFiles() {
-  document.getElementById('step-review').classList.add('hidden');
-  document.getElementById('step-upload').classList.remove('hidden');
-  model = null;
-}
-
-function renderReview() {
-  const pubs = model.publishers;
-  const reportCount = pubs.reduce((sum, pub) => sum + pub.reports.filter(report => report.include).length, 0);
-  document.getElementById('review-summary').textContent =
-    `${pubs.length} publisher${pubs.length === 1 ? '' : 's'} · ${reportCount} field service report${reportCount === 1 ? '' : 's'}. ` +
-    'An S-21 and a person sheet with the same name were merged. Check the months before you download.';
-
-  const warningBox = document.getElementById('warning-box');
-  const notes = [];
-  for (const warning of model.warnings) notes.push(warning);
-  for (const pub of pubs) for (const warning of pub.warnings) notes.push(`${pub.firstname} ${pub.lastname}: ${warning}`);
-  if (notes.length) {
-    warningBox.classList.remove('hidden');
-    warningBox.innerHTML = notes.map(note => `<p>${escapeHtml(note)}</p>`).join('');
-  } else {
-    warningBox.classList.add('hidden');
-    warningBox.innerHTML = '';
-  }
-
-  document.getElementById('publisher-cards').innerHTML = pubs.map((pub, index) => publisherCard(pub, index)).join('');
-}
-
-function publisherCard(pub, index) {
-  const included = pub.reports.filter(report => report.include).length;
-  const sources = (pub.sources || []).join(' · ');
-  return `
-    <article class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-      <div class="flex flex-wrap items-baseline justify-between gap-2 mb-4">
-        <h3 class="text-base font-semibold text-gray-900">${escapeHtml(pub.lastname)}, ${escapeHtml(pub.firstname)}</h3>
-        <span class="text-xs text-gray-400">${included} report${included === 1 ? '' : 's'}${sources ? ' · ' + escapeHtml(sources) : ''}</span>
-      </div>
-      <div class="grid sm:grid-cols-3 gap-3">
-        ${field(index, 'firstname', 'First name')}
-        ${field(index, 'middlename', 'Middle name')}
-        ${field(index, 'lastname', 'Last name')}
-        ${selectField(index, 'sex', 'Sex', [['', ''], ['Female', 'Female'], ['Male', 'Male']], pub.sex)}
-        ${field(index, 'birth', 'Date of birth', 'date')}
-        ${field(index, 'baptism', 'Date of baptism', 'date')}
-        ${selectField(index, 'status', 'Status', STATUS_OPTIONS.map(option => [option, option]), pub.status)}
-        ${selectField(index, 'appt', 'Appointment', [['', 'None'], ['Elder', 'Elder'], ['MS', 'Ministerial servant']], pub.appt)}
-        <label class="flex items-end gap-2 pb-2 text-sm text-gray-700">
-          <input type="checkbox" data-pub="${index}" data-field="anointed" ${pub.anointed ? 'checked' : ''}
-            class="w-4 h-4 rounded border-gray-300 text-brand-600 focus:ring-brand-500" />
-          Anointed
-        </label>
-        ${field(index, 'cellphone', 'Mobile phone')}
-        ${field(index, 'homephone', 'Home phone')}
-        ${field(index, 'email', 'Email', 'email')}
-        ${field(index, 'address1', 'Address', 'text', 'sm:col-span-2')}
-        ${field(index, 'city', 'City')}
-        ${field(index, 'state', 'State')}
-        ${field(index, 'postalcode', 'Postal code')}
-      </div>
-      <label class="block text-xs font-medium text-gray-600 mt-3 mb-1">Comments imported with the publisher</label>
-      <textarea data-pub="${index}" data-field="comments" rows="3"
-        class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none">${escapeHtml(pub.comments || '')}</textarea>
-      ${assignmentsBlock(pub, index)}
-      ${familyBlock(pub, index)}
-      ${contactsBlock(pub, index)}
-      ${reportsBlock(pub, index)}
-    </article>`;
-}
-
-function field(index, name, label, type, span) {
-  const pub = model.publishers[index];
-  return `
-    <div class="${span || ''}">
-      <label class="block text-xs font-medium text-gray-600 mb-1">${label}</label>
-      <input type="${type || 'text'}" data-pub="${index}" data-field="${name}" value="${escapeHtml(pub[name] || '')}"
-        class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none" />
-    </div>`;
-}
-
-function selectField(index, name, label, options, current) {
-  const html = options.map(([value, text]) =>
-    `<option value="${escapeHtml(value)}" ${value === (current || '') ? 'selected' : ''}>${escapeHtml(text)}</option>`
-  ).join('');
-  return `
-    <div>
-      <label class="block text-xs font-medium text-gray-600 mb-1">${label}</label>
-      <select data-pub="${index}" data-field="${name}"
-        class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none bg-white">${html}</select>
-    </div>`;
-}
-
-function assignmentsBlock(pub, index) {
-  if (!pub.assignments || !pub.assignments.length) return '';
-  return `
-    <div class="mt-4 p-3 bg-gray-50 rounded-lg">
-      <p class="text-xs font-medium text-gray-600 mb-1">Meeting parts printed on the person sheet</p>
-      <ul class="text-sm text-gray-600 space-y-0.5">
-        ${pub.assignments.map(line => `<li>${escapeHtml(line)}</li>`).join('')}
-      </ul>
-      <p class="text-xs text-gray-400 mt-2">These are not turned into Hourglass privileges. Copy anything you want to keep into the comments box.</p>
-    </div>`;
-}
-
-function familyBlock(pub, index) {
-  if (!pub.familyMembers || !pub.familyMembers.length) return '';
-  const rows = pub.familyMembers.map((member, memberIndex) => `
-    <div class="border border-gray-200 rounded-lg p-3">
-      <label class="flex items-center gap-2 text-sm font-medium text-gray-800 mb-2">
-        <input type="checkbox" data-pub="${index}" data-member="${memberIndex}" data-mfield="include" ${member.include ? 'checked' : ''}
-          class="w-4 h-4 rounded border-gray-300 text-brand-600 focus:ring-brand-500" />
-        Include ${escapeHtml([member.firstname, member.lastname, member.suffix].filter(Boolean).join(' '))} as a separate publisher
-      </label>
-      <div class="grid sm:grid-cols-4 gap-2">
-        ${mini(index, memberIndex, 'firstname', 'First', member.firstname)}
-        ${mini(index, memberIndex, 'lastname', 'Last', member.lastname)}
-        ${mini(index, memberIndex, 'birth', 'Birth', member.birth, 'date')}
-        ${mini(index, memberIndex, 'cellphone', 'Mobile', member.cellphone)}
-      </div>
-    </div>`).join('');
-  return `
-    <div class="mt-4">
-      <p class="text-xs font-medium text-gray-600 mb-2">Believing family members on the person sheet</p>
-      <div class="space-y-2">${rows}</div>
-      <p class="text-xs text-gray-400 mt-2">Left unchecked, they stay off the import. If you include someone, they share this address and are not given field service reports.</p>
-    </div>`;
-}
-
-function mini(index, memberIndex, fieldName, label, value, type) {
-  return `
-    <div>
-      <label class="block text-xs text-gray-500 mb-1">${label}</label>
-      <input type="${type || 'text'}" data-pub="${index}" data-member="${memberIndex}" data-mfield="${fieldName}" value="${escapeHtml(value || '')}"
-        class="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none" />
-    </div>`;
-}
-
-function contactsBlock(pub, index) {
-  if (!pub.emergencyContacts || !pub.emergencyContacts.length) return '';
-  const rows = pub.emergencyContacts.map((contact, contactIndex) => `
-    <div class="grid sm:grid-cols-4 gap-2">
-      ${contactInput(index, contactIndex, 'name', 'Name', contact.name)}
-      ${contactInput(index, contactIndex, 'cellphone', 'Mobile', contact.cellphone)}
-      ${contactInput(index, contactIndex, 'homephone', 'Home', contact.homephone)}
-      ${contactInput(index, contactIndex, 'email', 'Email', contact.email)}
-    </div>`).join('');
-  return `
-    <div class="mt-4">
-      <p class="text-xs font-medium text-gray-600 mb-2">Emergency contacts</p>
-      <div class="space-y-2">${rows}</div>
-    </div>`;
-}
-
-function contactInput(index, contactIndex, fieldName, label, value) {
-  return `
-    <div>
-      <label class="block text-xs text-gray-500 mb-1">${label}</label>
-      <input type="text" data-pub="${index}" data-contact="${contactIndex}" data-cfield="${fieldName}" value="${escapeHtml(value || '')}"
-        class="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none" />
-    </div>`;
-}
-
-function reportsBlock(pub, index) {
-  if (!pub.reports.length) {
-    return '<p class="mt-4 text-sm text-gray-400">No S-21 months were found for this publisher. The person record will still be included.</p>';
-  }
-  const rows = pub.reports.map((report, reportIndex) => {
-    const pioneer = PIONEER_OPTIONS.map(([value, text]) =>
-      `<option value="${value}" ${value === (report.pioneer || '') ? 'selected' : ''}>${text}</option>`
-    ).join('');
-    return `
-      <tr class="${report.hoursBlank ? 'bg-amber-50' : ''}">
-        <td class="px-2 py-1.5 text-center">
-          <input type="checkbox" data-pub="${index}" data-report="${reportIndex}" data-rfield="include" ${report.include ? 'checked' : ''}
-            class="w-4 h-4 rounded border-gray-300 text-brand-600 focus:ring-brand-500" />
-        </td>
-        <td class="px-2 py-1.5 whitespace-nowrap text-gray-800">${escapeHtml(PdfImport.monthLabel(report))}</td>
-        <td class="px-2 py-1.5">
-          <input type="number" min="0" step="0.01" data-pub="${index}" data-report="${reportIndex}" data-rfield="hours"
-            value="${report.hours == null ? '' : escapeHtml(report.hours)}" placeholder="0"
-            class="w-20 px-2 py-1 border border-gray-300 rounded text-sm" />
-        </td>
-        <td class="px-2 py-1.5">
-          <input type="number" min="0" step="1" data-pub="${index}" data-report="${reportIndex}" data-rfield="studies"
-            value="${report.studies == null ? '' : escapeHtml(report.studies)}"
-            class="w-16 px-2 py-1 border border-gray-300 rounded text-sm" />
-        </td>
-        <td class="px-2 py-1.5">
-          <select data-pub="${index}" data-report="${reportIndex}" data-rfield="pioneer"
-            class="px-2 py-1 border border-gray-300 rounded text-sm bg-white">${pioneer}</select>
-        </td>
-        <td class="px-2 py-1.5 text-xs text-amber-800">${report.note ? escapeHtml(report.note) : ''}</td>
-      </tr>`;
-  }).join('');
-  return `
-    <div class="mt-4">
-      <p class="text-xs font-medium text-gray-600 mb-2">Field service reports from the S-21</p>
-      <p class="text-xs text-gray-400 mb-2">A service year runs September through August. September of service year 2025 is September 2024. Months with an empty grid are omitted. Highlighted rows had the shared box checked and no hours printed.</p>
-      <div class="overflow-x-auto border border-gray-200 rounded-lg">
-        <table class="w-full text-sm">
-          <thead class="bg-gray-50 text-left text-xs text-gray-500">
-            <tr>
-              <th class="px-2 py-2 font-medium">Use</th>
-              <th class="px-2 py-2 font-medium">Month</th>
-              <th class="px-2 py-2 font-medium">Hours</th>
-              <th class="px-2 py-2 font-medium">Studies</th>
-              <th class="px-2 py-2 font-medium">Pioneer</th>
-              <th class="px-2 py-2 font-medium"></th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-100">${rows}</tbody>
-        </table>
-      </div>
-    </div>`;
-}
-
-document.getElementById('step-review').addEventListener('input', event => {
-  if (!model) return;
-  const el = event.target;
-  const pub = model.publishers[el.dataset.pub];
-  if (!pub) return;
-  if (el.dataset.member != null && el.dataset.mfield) {
-    const member = pub.familyMembers[el.dataset.member];
-    member[el.dataset.mfield] = el.type === 'checkbox' ? el.checked : el.value;
-    return;
-  }
-  if (el.dataset.contact != null && el.dataset.cfield) {
-    pub.emergencyContacts[el.dataset.contact][el.dataset.cfield] = el.value;
-    return;
-  }
-  if (el.dataset.report != null && el.dataset.rfield) {
-    const report = pub.reports[el.dataset.report];
-    if (el.dataset.rfield === 'include') report.include = el.checked;
-    else if (el.dataset.rfield === 'hours') {
-      report.hours = el.value === '' ? null : Number(el.value);
-      if (el.value !== '') {
-        report.hoursBlank = false;
-        report.note = '';
-        const row = el.closest('tr');
-        if (row) {
-          row.classList.remove('bg-amber-50');
-          const note = row.lastElementChild;
-          if (note) note.textContent = '';
-        }
-      }
-    } else if (el.dataset.rfield === 'studies') {
-      report.studies = el.value === '' ? null : Number(el.value);
-    } else {
-      report.pioneer = el.value;
-    }
-    return;
-  }
-  if (el.dataset.field) {
-    pub[el.dataset.field] = el.type === 'checkbox' ? el.checked : el.value;
-  }
-});
-
-function downloadHourglass() {
-  const data = PdfImport.buildHourglassJson(model);
-  const stamp = new Date().toISOString().slice(0, 10);
-  const pubs = data.publishers || [];
-  let stem = 'Transfer';
-  if (pubs.length === 1) {
-    const last = filePart(pubs[0].lastname);
-    const first = filePart(pubs[0].firstname);
-    stem = ['Transfer', last, first].filter(Boolean).join('_');
-  } else if (pubs.length > 1) {
-    stem = `Transfer_${pubs.length}_publishers`;
-  }
-  downloadTextFile(`${stem}_${stamp}.json`, JSON.stringify(data, null, 2));
-}
-
-function filePart(value) {
-  return String(value || '').replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '');
-}
-
-function downloadTextFile(filename, text) {
-  const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function escapeHtml(str) {
-  return String(str == null ? '' : str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-</script>
+<script src="/static/dom-events.js"></script>
+<script src="/static/import-app.js"></script>
 </body>
 </html>

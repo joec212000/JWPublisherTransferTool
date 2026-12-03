@@ -15,14 +15,16 @@ app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
 # Content Security Policy. All scripts, styles and libraries are served from
-# this origin (no third-party CDNs). 'unsafe-inline' is required because the
-# page uses inline event handlers and Tailwind injects styles at runtime;
-# 'unsafe-eval' is intentionally NOT allowed. connect-src 'self' prevents any
-# injected code from exfiltrating data to an external host.
+# this origin (no third-party CDNs). Scripts are external files only: there are
+# no inline <script> blocks or onclick-style attributes, so 'unsafe-inline' is
+# NOT allowed for scripts and 'unsafe-eval' is not allowed at all. That is the
+# main defence if a crafted file ever slips markup into the page. styles keep
+# 'unsafe-inline' because the Tailwind runtime injects a <style> element.
+# connect-src 'self' blocks background requests to other hosts.
 CONTENT_SECURITY_POLICY = "; ".join(
     [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline'",
+        "script-src 'self'",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data:",
         "font-src 'self'",
