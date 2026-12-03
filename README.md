@@ -10,6 +10,12 @@ Hourglass exports **all** publisher records in a single JSON file. When you need
 
 **All data processing happens entirely in your browser.** No publisher information -- names, addresses, phone numbers, field service reports -- is ever sent to any server. The server's only job is to serve the HTML page itself. Even if hosted in the cloud, your congregation's PII never leaves your computer.
 
+Safeguards built into the pages:
+
+- **Only the people you select are exported.** The transfer file holds the selected publishers, their address, emergency contacts, reports and privileges. Other publishers, attendance, groups, territories, totals, tags and the congregation's address and phone are left out. The free-text comments field is off unless you tick it.
+- **Uploaded files are treated as untrusted.** Publisher ids must be whole numbers, and text from a file is always escaped before it is shown.
+- **No inline scripts.** The Content Security Policy does not allow `'unsafe-inline'` or `'unsafe-eval'` for scripts, so even a crafted file cannot run code in the page. Tests fail if an inline script or `onclick` attribute is added.
+
 ## How It Works
 
 ### Hourglass export to NW Scheduler
@@ -105,13 +111,18 @@ The security headers live in `app/main.py`. After changing them, run `python scr
 │       ├── import.html     # NW Scheduler PDF to Hourglass JSON
 │       └── help.html
 ├── static/
+│   ├── export-app.js       # Export page logic (selection, letters, download)
+│   ├── export-filter.js    # What goes into a transfer file (unit tested)
+│   ├── import-app.js       # PDF import page logic
 │   ├── pdf-import.js       # PDF text to Hourglass JSON
+│   ├── dom-events.js       # Event handling (no inline onclick attributes)
+│   ├── tailwind-config.js  # Shared Tailwind theme
 │   └── style.css           # Custom styles
 ├── scripts/
 │   ├── build_site.py                # Builds the static site into dist/
 │   └── export_security_headers.py   # Copies app headers to infra/
 ├── infra/                  # AWS CDK app: S3 + CloudFront + GitHub deploy role
-├── tests/                  # Header sync test
+├── tests/                  # Header sync, no-inline-code and export-filter tests
 ├── .github/workflows/deploy-site.yml
 ├── requirements.txt
 ├── Dockerfile
