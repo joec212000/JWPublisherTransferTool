@@ -1,18 +1,16 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-terms-gate="landing">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>JW Publisher Transfer Tool</title>
-  <script src="/static/vendor/jspdf.umd.min.js"></script>
   <link rel="stylesheet" href="/static/style.css" />
   <link rel="stylesheet" href="/static/tailwind.css" />
 </head>
 <body class="bg-gray-50 min-h-screen">
 
-  <!-- Header -->
   <header class="bg-white border-b border-gray-200 shadow-sm">
-    <div class="max-w-5xl mx-auto px-4 py-4 flex items-center gap-3">
+    <div class="max-w-4xl mx-auto px-4 py-4 flex items-center gap-3">
       <div class="w-10 h-10 bg-brand-600 rounded-lg flex items-center justify-center">
         <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -21,220 +19,124 @@
       </div>
       <div>
         <h1 class="text-xl font-bold text-gray-900">Publisher Transfer Tool</h1>
-        <p class="text-sm text-gray-500">Move publisher records between Hourglass and NW Scheduler</p>
+        <p class="text-sm text-gray-500">A free helper for moving publisher records between congregation programs</p>
       </div>
       <a href="/help"
         class="ml-auto flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-brand-600 border border-brand-200 rounded-lg hover:bg-brand-50 transition">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-            d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-        Help &amp; User Guide
+        Help
       </a>
     </div>
   </header>
 
-  <div class="max-w-5xl mx-auto px-4 pt-6">
-    <div class="inline-flex rounded-lg border border-gray-200 bg-white p-1 text-sm shadow-sm">
-      <a href="/" class="px-4 py-1.5 rounded-md bg-brand-600 text-white font-medium">Export from Hourglass</a>
-      <a href="/import" class="px-4 py-1.5 rounded-md text-gray-600 hover:bg-gray-50 font-medium">Import PDFs to Hourglass</a>
-    </div>
-  </div>
+  <main class="max-w-4xl mx-auto px-4 py-8">
 
-  <!-- Step Indicators -->
-  <div class="max-w-5xl mx-auto px-4 pt-4 pb-2">
-    <div class="flex items-center gap-2">
-      <div id="step-ind-1" class="step-indicator active flex items-center gap-2 px-4 py-2 rounded-full border-2 text-sm font-medium">
-        <span class="w-6 h-6 rounded-full border-2 border-current flex items-center justify-center text-xs font-bold">1</span>
-        Upload
+    <noscript>
+      <div class="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+        This tool needs JavaScript. Turn it on in your browser to continue. Nothing is sent anywhere either way.
       </div>
-      <svg class="w-5 h-5 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-      </svg>
-      <div id="step-ind-2" class="step-indicator flex items-center gap-2 px-4 py-2 rounded-full border-2 border-gray-300 text-gray-400 text-sm font-medium">
-        <span class="w-6 h-6 rounded-full border-2 border-current flex items-center justify-center text-xs font-bold">2</span>
-        Select
-      </div>
-      <svg class="w-5 h-5 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-      </svg>
-      <div id="step-ind-3" class="step-indicator flex items-center gap-2 px-4 py-2 rounded-full border-2 border-gray-300 text-gray-400 text-sm font-medium">
-        <span class="w-6 h-6 rounded-full border-2 border-current flex items-center justify-center text-xs font-bold">3</span>
-        Export
-      </div>
-    </div>
-  </div>
+    </noscript>
 
-  <!-- Main Content -->
-  <main class="max-w-5xl mx-auto px-4 py-4">
-
-    <!-- Step 1: Upload -->
-    <section id="step-upload" class="fade-in">
-      <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-8">
-        <h2 class="text-lg font-semibold text-gray-900 mb-1">Upload Hourglass Export</h2>
-        <p class="text-sm text-gray-500 mb-6">Select or drag-and-drop the JSON file exported from Hourglass.</p>
-
-        <div id="drop-zone" class="drop-zone border-2 border-dashed border-gray-300 rounded-xl p-12 text-center cursor-pointer hover:border-brand-500">
-          <svg class="mx-auto w-12 h-12 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
-              d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-          </svg>
-          <p class="text-gray-600 font-medium">Drop your JSON file here</p>
-          <p class="text-sm text-gray-400 mt-1">or click to browse</p>
-          <input id="file-input" type="file" accept=".json" class="hidden" />
+    <section class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+      <h2 class="text-2xl font-bold text-gray-900 mb-2">What this tool does</h2>
+      <p class="text-gray-600 leading-relaxed mb-4">
+        When a publisher moves to another congregation, their records have to move too. This tool helps with that,
+        in two directions:
+      </p>
+      <div class="grid sm:grid-cols-2 gap-4 text-sm">
+        <div class="rounded-lg border border-gray-200 p-4">
+          <p class="font-semibold text-gray-900 mb-1">Export from Hourglass</p>
+          <p class="text-gray-600">Take a congregation export from Hourglass, pick the publishers who are moving, and save a file
+            for the receiving congregation. It can also write a printable letter of introduction.</p>
         </div>
-
-        <div id="upload-error" class="hidden mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm" role="alert"></div>
+        <div class="rounded-lg border border-gray-200 p-4">
+          <p class="font-semibold text-gray-900 mb-1">Import PDFs to Hourglass</p>
+          <p class="text-gray-600">Read S-21 and Person Information printouts from New World Scheduler and build a file
+            that Hourglass can import.</p>
+        </div>
       </div>
+      <p class="text-sm text-gray-600 leading-relaxed mt-4">
+        <strong>Your files stay on your computer.</strong> Everything happens inside your web browser. The files you
+        choose are not uploaded, and this site keeps no copy. See the
+        <a href="/terms#privacy" class="text-brand-600 hover:underline" target="_blank" rel="noopener">Privacy Notice</a> for exactly what that means.
+      </p>
     </section>
 
-    <!-- Step 2: Select Publishers -->
-    <section id="step-select" class="hidden fade-in">
-      <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-
-        <!-- Congregation Info Bar -->
-        <div id="cong-info" class="mb-4 p-3 bg-brand-50 rounded-lg border border-brand-100 text-sm text-brand-700"></div>
-
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-          <h2 class="text-lg font-semibold text-gray-900">Select Publishers</h2>
-          <div class="flex items-center gap-3">
-            <div class="relative">
-              <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-              </svg>
-              <input id="search-input" type="text" placeholder="Search by name..."
-                class="pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none w-64" />
-            </div>
-            <select id="filter-status" class="border border-gray-300 rounded-lg text-sm py-2 px-3 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none">
-              <option value="">All statuses</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="flex items-center gap-4 mb-3 text-sm">
-          <label class="flex items-center gap-2 cursor-pointer">
-            <input id="select-all" type="checkbox" class="w-4 h-4 rounded border-gray-300 text-brand-600 focus:ring-brand-500" />
-            <span class="text-gray-600">Select all visible</span>
-          </label>
-          <span id="selection-count" class="text-gray-400">0 selected</span>
-        </div>
-
-        <!-- Publisher Table -->
-        <div class="border border-gray-200 rounded-lg overflow-hidden">
-          <table class="w-full text-sm">
-            <thead class="bg-gray-50 text-left">
-              <tr>
-                <th class="px-4 py-3 w-10"></th>
-                <th class="px-4 py-3 font-medium text-gray-600 cursor-pointer select-none" data-click="sort" data-key="name">
-                  Name <span id="sort-name" class="text-gray-400">&#9650;</span>
-                </th>
-                <th class="px-4 py-3 font-medium text-gray-600 cursor-pointer select-none" data-click="sort" data-key="status">
-                  Status <span id="sort-status" class="text-gray-400"></span>
-                </th>
-                <th class="px-4 py-3 font-medium text-gray-600 cursor-pointer select-none" data-click="sort" data-key="appt">
-                  Appointment <span id="sort-appt" class="text-gray-400"></span>
-                </th>
-                <th class="px-4 py-3 font-medium text-gray-600">Reports</th>
-              </tr>
-            </thead>
-            <tbody id="publisher-list" class="divide-y divide-gray-100"></tbody>
-          </table>
-        </div>
-
-        <div class="flex items-center justify-between mt-6">
-          <button data-click="goToStep" data-step="1"
-            class="px-4 py-2 text-sm font-medium text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition">
-            &larr; Back
-          </button>
-          <button id="btn-export" data-click="goToStep" data-step="3" disabled
-            class="px-6 py-2.5 text-sm font-medium text-white bg-brand-600 rounded-lg hover:bg-brand-700 transition disabled:opacity-40 disabled:cursor-not-allowed">
-            Generate Export &rarr;
-          </button>
-        </div>
-      </div>
+    <section class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6" aria-labelledby="before-heading">
+      <h2 id="before-heading" class="text-lg font-bold text-gray-900 mb-3">Before you start</h2>
+      <ul class="space-y-3 text-sm text-gray-700 leading-relaxed">
+        <li class="flex gap-3">
+          <span class="text-brand-600 font-bold shrink-0">1.</span>
+          <span><strong>Independent tool.</strong> This is not made by, affiliated with, or endorsed by Hourglass, New World
+            Scheduler, or any religious organization. Product names belong to their owners and are used only to say what
+            the tool works with.</span>
+        </li>
+        <li class="flex gap-3">
+          <span class="text-brand-600 font-bold shrink-0">2.</span>
+          <span><strong>You are handling other people's personal information</strong>, including names, addresses, birth
+            dates and religious roles. Use it only if you are authorized to, and follow the laws and the guidance that apply to you.</span>
+        </li>
+        <li class="flex gap-3">
+          <span class="text-brand-600 font-bold shrink-0">3.</span>
+          <span><strong>Check the results.</strong> The tool reads PDFs and writes files automatically, and it can make mistakes.
+            Review every record, keep your original files, and back up before you import anything.</span>
+        </li>
+        <li class="flex gap-3">
+          <span class="text-brand-600 font-bold shrink-0">4.</span>
+          <span><strong>Letters are drafts.</strong> You are responsible for what a letter says and for any approval it needs
+            before it is sent.</span>
+        </li>
+        <li class="flex gap-3">
+          <span class="text-brand-600 font-bold shrink-0">5.</span>
+          <span><strong>Delete saved files when you are done.</strong> Files you download stay on your computer until you delete them.</span>
+        </li>
+        <li class="flex gap-3">
+          <span class="text-brand-600 font-bold shrink-0">6.</span>
+          <span><strong>Provided as is, free of charge, with no warranty.</strong> To the extent the law allows, the person who
+            runs this site is not liable for losses from using it. The full wording is in the Terms of Use.</span>
+        </li>
+      </ul>
     </section>
 
-    <!-- Step 3: Export -->
-    <section id="step-export" class="hidden fade-in">
-      <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-8 text-center">
-        <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-          <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-          </svg>
-        </div>
-        <h2 class="text-xl font-semibold text-gray-900 mb-2">Export Ready</h2>
-        <p id="export-summary" class="text-gray-500 mb-6"></p>
+    <section class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+      <div id="next-note" class="hidden mb-4 p-3 bg-brand-50 border border-brand-200 rounded-lg text-sm text-brand-700" role="status"></div>
+      <div id="storage-note" class="hidden mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-900">
+        Your browser is blocking session storage, so it cannot remember that you accepted. You can still continue.
+      </div>
 
-        <div id="export-details" class="max-w-md mx-auto mb-4 text-left bg-gray-50 rounded-lg p-4 text-sm space-y-1"></div>
+      <label class="flex items-start gap-3 cursor-pointer">
+        <input id="terms-agree" type="checkbox"
+          class="mt-1 w-5 h-5 rounded border-gray-300 text-brand-600 focus:ring-brand-500" />
+        <span class="text-sm text-gray-800 leading-relaxed">
+          I have read and agree to the
+          <a href="/terms" class="text-brand-600 underline hover:no-underline" target="_blank" rel="noopener">Terms of Use</a> and
+          <a href="/terms#privacy" class="text-brand-600 underline hover:no-underline" target="_blank" rel="noopener">Privacy Notice</a>.
+          I am an adult and I am authorized to handle the personal information in the files I use.
+        </span>
+      </label>
 
-        <div class="max-w-md mx-auto mb-6 text-left text-sm space-y-3">
-          <div class="rounded-lg border border-gray-200 p-4">
-            <p class="font-medium text-gray-800 mb-1">What goes in the file</p>
-            <p class="text-gray-600">Only the publishers you selected: their personal details, emergency contacts, address, field service reports and privileges.</p>
-            <p class="font-medium text-gray-800 mt-3 mb-1">Left out on purpose</p>
-            <p class="text-gray-600">Everyone else in the congregation, plus attendance, field service groups, territories, monthly totals, tags, permission groups, and the congregation's address and phone.</p>
-            <p class="font-medium text-gray-800 mt-3 mb-1">When you are done</p>
-            <p class="text-gray-600">The downloaded files, and the Hourglass export you uploaded, stay on this computer until you delete them. <a href="/help#delete-downloads" class="text-brand-600 hover:underline">What to delete</a></p>
-          </div>
-          <label class="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-4 cursor-pointer">
-            <input id="opt-comments" type="checkbox" class="mt-0.5 w-4 h-4 rounded border-gray-300 text-brand-600 focus:ring-brand-500" />
-            <span class="text-amber-900">
-              <span class="font-medium">Include each publisher's comments field</span>
-              <span id="comments-note" class="block text-xs mt-0.5"></span>
-              <span class="block text-xs mt-0.5">This field is free text and may hold private notes. Leave it off unless you have read it.</span>
-            </span>
-          </label>
-        </div>
-
-        <div class="flex justify-center gap-3">
-          <button data-click="goToStep" data-step="2"
-            class="px-4 py-2.5 text-sm font-medium text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 transition">
-            &larr; Back to Selection
-          </button>
-          <button id="btn-download" data-click="downloadExport"
-            class="px-6 py-2.5 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 transition">
-            Download JSON File
-          </button>
-        </div>
-
-        <button data-click="resetApp" class="mt-4 text-sm text-brand-600 hover:text-brand-700 underline">
-          Start over with a new file
+      <div class="flex flex-col sm:flex-row gap-3 mt-5">
+        <button type="button" data-click="enterTool" data-href="/export" disabled
+          class="px-6 py-3 text-sm font-medium text-white bg-brand-600 rounded-lg hover:bg-brand-700 transition disabled:opacity-40 disabled:cursor-not-allowed">
+          Export from Hourglass &rarr;
+        </button>
+        <button type="button" data-click="enterTool" data-href="/import" disabled
+          class="px-6 py-3 text-sm font-medium text-white bg-brand-600 rounded-lg hover:bg-brand-700 transition disabled:opacity-40 disabled:cursor-not-allowed">
+          Import PDFs to Hourglass &rarr;
         </button>
       </div>
-
-      <!-- Letters of Introduction -->
-      <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mt-6">
-        <h2 class="text-lg font-semibold text-gray-900 mb-1">Letters of Introduction</h2>
-        <p class="text-sm text-gray-500 mb-4">Generate a PDF letter of introduction for each publisher. Details are pre-filled from the Hourglass data -- fill in the rest and adjust the letter text as needed. Publishers who share an address are grouped into a single <strong>family letter</strong> automatically; use each publisher's <em>Family letter grouping</em> menu to combine or separate them.</p>
-
-        <!-- Sending congregation letterhead settings -->
-        <div class="grid sm:grid-cols-2 gap-3 mb-6 p-4 bg-gray-50 rounded-lg">
-          <div>
-            <label class="block text-xs font-medium text-gray-600 mb-1">Sending Congregation</label>
-            <input id="loi-cong-name" type="text" data-input="refreshAllLetters"
-              class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none" />
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-600 mb-1">Congregation Address (letterhead)</label>
-            <textarea id="loi-cong-address" rows="2" data-input="refreshAllLetters"
-              class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none"></textarea>
-          </div>
-        </div>
-
-        <div id="loi-cards" class="space-y-4"></div>
-      </div>
+      <p class="text-xs text-gray-500 mt-3">The buttons turn on when you tick the box. Your acceptance is remembered only until you close this tab.</p>
     </section>
+
   </main>
 
-  <!-- Footer -->
-  <footer class="max-w-5xl mx-auto px-4 py-8 text-center text-xs text-gray-400">
+  <footer class="max-w-4xl mx-auto px-4 py-8 text-center text-xs text-gray-400">
     <p>JW Publisher Transfer Tool &middot; For transferring publisher records between congregation management tools</p>
     <p class="mt-1">All data is processed locally in your browser. No publisher information is sent to any server.</p>
+    <p class="mt-1"><a href="/terms" class="text-gray-500 underline hover:no-underline">Terms of Use, Privacy and Notices</a> &middot; <a href="/help" class="text-gray-500 underline hover:no-underline">Help</a></p>
   </footer>
 
+<script src="/static/terms-gate.js"></script>
 <script src="/static/dom-events.js"></script>
-<script src="/static/limits.js"></script>
-<script src="/static/export-filter.js"></script>
-<script src="/static/export-app.js"></script>
+<script src="/static/landing.js"></script>
 </body>
 </html>

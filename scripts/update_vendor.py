@@ -27,6 +27,8 @@ COPIES = [
     ("pdfjs-dist/legacy/build/pdf.min.mjs", "pdf.min.mjs"),
     ("pdfjs-dist/legacy/build/pdf.worker.min.mjs", "pdf.worker.min.mjs"),
     ("pdfjs-dist/LICENSE", "LICENSE.pdfjs"),
+    # Tailwind is a build tool: only the compiled CSS ships, but its license is shown on /terms.
+    ("tailwindcss/LICENSE", "LICENSE.tailwind"),
 ]
 
 # Nothing is vendored by hand any more. Add names here only if that changes.

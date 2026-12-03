@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-terms-gate="required">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Import PDFs &middot; JW Publisher Transfer Tool</title>
+  <script src="/static/terms-gate.js"></script>
   <script type="module" src="/static/pdfjs-loader.js"></script>
   <script src="/static/limits.js"></script>
   <script src="/static/pdf-import.js"></script>
@@ -37,7 +38,7 @@
 
   <div class="max-w-5xl mx-auto px-4 pt-6">
     <div class="inline-flex rounded-lg border border-gray-200 bg-white p-1 text-sm shadow-sm">
-      <a href="/" class="px-4 py-1.5 rounded-md text-gray-600 hover:bg-gray-50 font-medium">Export from Hourglass</a>
+      <a href="/export" class="px-4 py-1.5 rounded-md text-gray-600 hover:bg-gray-50 font-medium">Export from Hourglass</a>
       <a href="/import" class="px-4 py-1.5 rounded-md bg-brand-600 text-white font-medium">Import PDFs to Hourglass</a>
     </div>
   </div>
@@ -48,6 +49,7 @@
       <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-8">
         <h2 class="text-lg font-semibold text-gray-900 mb-1">Upload NW Scheduler PDFs</h2>
         <p class="text-sm text-gray-500 mb-6">Add one or more PDFs. An S-21 publisher card and a Person Information sheet for the same person are combined automatically. Everything is read in your browser. The files are not uploaded.</p>
+        <p class="text-xs text-gray-500 -mt-4 mb-6">By using this tool you agree to the <a href="/terms" class="underline hover:no-underline" target="_blank" rel="noopener">Terms of Use and Privacy Notice</a>.</p>
 
         <div id="drop-zone" class="drop-zone border-2 border-dashed border-gray-300 rounded-xl p-12 text-center cursor-pointer hover:border-brand-500">
           <svg class="mx-auto w-12 h-12 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -117,6 +119,7 @@
   <footer class="max-w-5xl mx-auto px-4 py-8 text-center text-xs text-gray-400">
     <p>JW Publisher Transfer Tool &middot; NW Scheduler PDFs to an Hourglass import file</p>
     <p class="mt-1">All data is processed locally in your browser. No publisher information is sent to any server.</p>
+    <p class="mt-1"><a href="/terms" class="text-gray-500 underline hover:no-underline">Terms of Use, Privacy and Notices</a></p>
   </footer>
 
 <script src="/static/dom-events.js"></script>

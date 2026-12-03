@@ -44,9 +44,9 @@ export class SiteStack extends cdk.Stack {
       lifecycleRules: [{ noncurrentVersionExpiration: cdk.Duration.days(90) }],
     });
 
-    // /import -> /import.html, /help -> /help.html
+    // /export, /import, /help, /terms -> the matching .html file
     const rewrite = new cloudfront.Function(this, "CleanUrls", {
-      comment: "Serve /import and /help from import.html and help.html",
+      comment: "Serve /export, /import, /help and /terms from the matching .html files",
       runtime: cloudfront.FunctionRuntime.JS_2_0,
       code: cloudfront.FunctionCode.fromInline(`
 function handler(event) {
@@ -55,7 +55,7 @@ function handler(event) {
   if (uri.length > 1 && uri.charAt(uri.length - 1) === '/') {
     uri = uri.slice(0, -1);
   }
-  if (uri === '/import' || uri === '/help') {
+  if (uri === '/export' || uri === '/import' || uri === '/help' || uri === '/terms') {
     request.uri = uri + '.html';
   }
   return request;

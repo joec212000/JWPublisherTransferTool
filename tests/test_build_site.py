@@ -15,18 +15,18 @@ class BuildSite(unittest.TestCase):
         cls.dist = build_site.build()
 
     def test_compiled_css_is_linked_and_hashed(self):
-        for name in ("index.html", "import.html", "help.html"):
+        for name in build_site.PAGES:
             html = (self.dist / name).read_text()
             self.assertRegex(html, r'href="/static/tailwind\.css\?v=[0-9a-f]{10}"', name)
             self.assertNotIn("tailwind.js", html, name)
 
     def test_pages_and_assets_exist(self):
-        for name in ("index.html", "import.html", "help.html"):
+        for name in build_site.PAGES:
             self.assertTrue((self.dist / name).exists(), name)
         self.assertTrue((self.dist / "static" / "vendor" / "pdf.min.mjs").exists())
 
     def test_every_static_url_is_stamped_and_resolves(self):
-        pattern = re.compile(r"/static/[\w./-]+\.(?:js|mjs|css)(\?v=[0-9a-f]{10})?")
+        pattern = re.compile(r"/static/[\w./-]+\.(?:js|mjs|css)(?=[\"'\s)?])(\?v=[0-9a-f]{10})?")
         files = list(self.dist.glob("*.html")) + [self.dist / "static" / "pdfjs-loader.js"]
         for path in files:
             for match in pattern.finditer(path.read_text()):

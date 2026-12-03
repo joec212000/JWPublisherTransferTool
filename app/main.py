@@ -65,6 +65,16 @@ async def index(request: Request):
     return templates.TemplateResponse("index.html", {"request": request})
 
 
+@app.get("/export", response_class=HTMLResponse)
+async def export_page(request: Request):
+    return templates.TemplateResponse("export.html", {"request": request})
+
+
+@app.get("/terms", response_class=HTMLResponse)
+async def terms(request: Request):
+    return templates.TemplateResponse("terms.html", {"request": request})
+
+
 @app.get("/import", response_class=HTMLResponse)
 async def import_pdfs(request: Request):
     return templates.TemplateResponse("import.html", {"request": request})

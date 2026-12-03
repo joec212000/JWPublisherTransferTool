@@ -63,7 +63,24 @@ docker build -t jw-publisher-transfer .
 docker run -p 8000:8000 jw-publisher-transfer
 ```
 
-Then visit [http://localhost:8000](http://localhost:8000). The PDF import is at [http://localhost:8000/import](http://localhost:8000/import), and the user guide is at [http://localhost:8000/help](http://localhost:8000/help).
+Then visit [http://localhost:8000](http://localhost:8000). That is the landing page, where visitors accept the terms. The export tool is at `/export`, the PDF import at `/import`, the user guide at `/help`, and the terms, privacy notice and licenses at `/terms`.
+
+## Legal pages and the terms gate
+
+- `/` is a landing page. It explains the tool, lists the key disclaimers, and asks the visitor to tick a box agreeing to the Terms of Use and Privacy Notice. Only then do the buttons for `/export` and `/import` turn on.
+- The two tool pages check for that acceptance (`static/terms-gate.js`) and send visitors back to `/` if it is missing. Acceptance is one flag in `sessionStorage`. It is cleared when the tab closes, and nothing is sent anywhere. When the terms change in a way people should see again, raise `VERSION` in `terms-gate.js`.
+- `/terms` holds the Terms of Use, the Privacy Notice, and the open-source and trademark notices. `/help` and `/terms` are public.
+- The Privacy Notice says there are no cookies, no local storage and no network requests. `tests/test_legal_pages.py` fails if a script starts using `document.cookie`, `localStorage`, `fetch` or similar, so the notice cannot quietly become untrue. If you add analytics, logging or error reporting, update the notice first.
+- This project is under the MIT License (`LICENSE`). The bundled libraries keep their own licenses in `static/vendor/LICENSE.*`, which `/terms` links to.
+
+### Before you publish
+
+The legal pages are drafts written to be sensible, not legal advice. Before the site goes public:
+
+1. In `app/templates/terms.html`, replace the highlighted placeholders `[[OPERATOR NAME]]`, `[[CONTACT EMAIL]]`, `[[GOVERNING LAW]]` and `[[DATE]]`. `python scripts/build_site.py` (and so the deploy workflow) refuses to build while any remain.
+2. Have a lawyer read the Terms of Use and Privacy Notice, especially the liability limit (US$100), the governing-law clause, and the statement that you are likely not a controller or processor of the data in the files. The right wording depends on where you live.
+3. Check you are comfortable with the name "JW Publisher Transfer Tool" and with the domain you choose. Avoid `jw`, `hourglass`, `nwscheduler` and `official` in the domain.
+4. Read the terms of service of Hourglass and New World Scheduler.
 
 ## Cloud Deployment
 
@@ -133,8 +150,10 @@ The security headers live in `app/main.py`. After changing them, run `python scr
 │   ├── __init__.py
 │   ├── main.py            # FastAPI app (serves pages only)
 │   └── templates/
-│       ├── index.html      # Export UI
-│       ├── import.html     # NW Scheduler PDF to Hourglass JSON
+│       ├── index.html      # Landing page: what it does, disclaimers, accept the terms
+│       ├── export.html     # Export UI (needs accepted terms)
+│       ├── import.html     # NW Scheduler PDF to Hourglass JSON (needs accepted terms)
+│       ├── terms.html      # Terms of Use, Privacy Notice, licenses and notices
 │       └── help.html
 ├── static/
 │   ├── export-app.js       # Export page logic (selection, letters, download)
@@ -143,6 +162,8 @@ The security headers live in `app/main.py`. After changing them, run `python scr
 │   ├── import-app.js       # PDF import page logic
 │   ├── pdf-import.js       # PDF text to Hourglass JSON
 │   ├── dom-events.js       # Event handling (no inline onclick attributes)
+│   ├── terms-gate.js       # Sends visitors to the landing page until they accept (unit tested)
+│   ├── landing.js          # Landing page: tick the box, open a tool
 │   ├── tailwind.css        # Compiled Tailwind (generated, committed)
 │   └── style.css           # Custom styles
 ├── styles/                 # Tailwind input and config (theme colours)
@@ -153,7 +174,8 @@ The security headers live in `app/main.py`. After changing them, run `python scr
 │   └── update_vendor.py             # Copies jsPDF and pdf.js from vendor/ into static/vendor/
 ├── vendor/                 # package.json pinning jsPDF and pdf.js (watched by Dependabot)
 ├── infra/                  # AWS CDK app: S3 + CloudFront + GitHub deploy role
-├── tests/                  # Header sync, no-inline-code, export-filter, PDF parser, vendor and build tests
+├── tests/                  # Header sync, no-inline-code, export-filter, PDF parser, limits, terms gate, privacy promises, vendor and build tests
+├── LICENSE                 # MIT, for the code in this project
 ├── .github/workflows/deploy-site.yml
 ├── requirements.txt
 ├── Dockerfile
