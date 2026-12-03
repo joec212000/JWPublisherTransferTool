@@ -55,6 +55,9 @@ async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
     for header, value in SECURITY_HEADERS.items():
         response.headers[header] = value
+    # Local use: always check for a newer copy so edits and upgrades show up
+    # straight away. (The AWS deployment stamps file names with a content hash.)
+    response.headers["Cache-Control"] = "no-cache"
     return response
 
 

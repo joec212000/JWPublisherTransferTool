@@ -74,6 +74,20 @@ function handler(event) {
       },
     });
 
+    // Asset URLs end in ?v=<content hash>. Keep that in the cache key so a new
+    // version is never answered with an older copy of the same file.
+    const cachePolicy = new cloudfront.CachePolicy(this, "CachePolicy", {
+      comment: "Cache by path and the v= content hash",
+      defaultTtl: cdk.Duration.days(1),
+      minTtl: cdk.Duration.seconds(0),
+      maxTtl: cdk.Duration.days(365),
+      queryStringBehavior: cloudfront.CacheQueryStringBehavior.allowList("v"),
+      headerBehavior: cloudfront.CacheHeaderBehavior.none(),
+      cookieBehavior: cloudfront.CacheCookieBehavior.none(),
+      enableAcceptEncodingGzip: true,
+      enableAcceptEncodingBrotli: true,
+    });
+
     // A custom domain is what lets CloudFront enforce TLS 1.2 or later. On the
     // default *.cloudfront.net address CloudFront keeps its own minimum.
     let certificate: acm.ICertificate | undefined;
@@ -106,7 +120,7 @@ function handler(event) {
         origin: origins.S3BucketOrigin.withOriginAccessControl(bucket),
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
-        cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+        cachePolicy: cachePolicy,
         compress: true,
         responseHeadersPolicy: responseHeaders,
         functionAssociations: [

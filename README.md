@@ -98,6 +98,18 @@ npx cdk deploy \
 
 If the account already has a GitHub OIDC provider, add `-c existingGithubOidcProviderArn=arn:aws:iam::ACCOUNT:oidc-provider/token.actions.githubusercontent.com`.
 
+### Updating the bundled libraries
+
+jsPDF and pdf.js are copied into `static/vendor/` so the pages load nothing from other hosts. Their versions are pinned in `vendor/package.json`, and Dependabot opens a pull request when a new release or security advisory appears. To apply an update:
+
+```bash
+cd vendor && npm install --ignore-scripts && npm audit && cd ..
+python scripts/update_vendor.py        # copies the files and rewrites static/vendor/SHA256SUMS
+python -m unittest discover -s tests   # fails if a vendored file does not match its checksum
+```
+
+After a pdf.js upgrade, check a few real S-21 and Person Information PDFs on the import page. Newer pdf.js versions have changed how text is split into pieces before (see `normalizeItems` in `static/pdf-import.js`).
+
 The security headers live in `app/main.py`. After changing them, run `python scripts/export_security_headers.py` to refresh `infra/security-headers.json`; the test suite (`python -m unittest discover -s tests`) fails if the two drift apart.
 
 ## Project Structure
@@ -119,10 +131,12 @@ The security headers live in `app/main.py`. After changing them, run `python scr
 │   ├── tailwind-config.js  # Shared Tailwind theme
 │   └── style.css           # Custom styles
 ├── scripts/
-│   ├── build_site.py                # Builds the static site into dist/
-│   └── export_security_headers.py   # Copies app headers to infra/
+│   ├── build_site.py                # Builds the static site into dist/ (hashed asset URLs)
+│   ├── export_security_headers.py   # Copies app headers to infra/
+│   └── update_vendor.py             # Copies jsPDF and pdf.js from vendor/ into static/vendor/
+├── vendor/                 # package.json pinning jsPDF and pdf.js (watched by Dependabot)
 ├── infra/                  # AWS CDK app: S3 + CloudFront + GitHub deploy role
-├── tests/                  # Header sync, no-inline-code and export-filter tests
+├── tests/                  # Header sync, no-inline-code, export-filter, PDF parser, vendor and build tests
 ├── .github/workflows/deploy-site.yml
 ├── requirements.txt
 ├── Dockerfile
