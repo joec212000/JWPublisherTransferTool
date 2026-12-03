@@ -15,34 +15,60 @@ dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover
 dropZone.addEventListener('drop', e => {
   e.preventDefault();
   dropZone.classList.remove('dragover');
-  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
 });
-fileInput.addEventListener('change', () => { if (fileInput.files.length) handleFile(fileInput.files[0]); });
+fileInput.addEventListener('change', () => {
+  if (fileInput.files.length) handleFiles(fileInput.files);
+  fileInput.value = '';
+});
 
-function handleFile(file) {
+function showUploadError(message) {
+  const errBox = document.getElementById('upload-error');
+  errBox.textContent = message;
+  errBox.classList.remove('hidden');
+}
+
+function handleFiles(files) {
   const errBox = document.getElementById('upload-error');
   errBox.classList.add('hidden');
+  if (files.length > 1) {
+    showUploadError('Please add one file at a time. The Hourglass export is a single .json file.');
+    return;
+  }
+  handleFile(files[0]);
+}
 
-  if (!/\.json$/i.test(file.name)) {
-    errBox.textContent = 'Please select a valid JSON file.';
-    errBox.classList.remove('hidden');
+function handleFile(file) {
+  const problem = Limits.checkJsonFile(file);
+  if (problem) {
+    showUploadError(problem);
     return;
   }
 
   const reader = new FileReader();
+  reader.onerror = () => showUploadError('The file could not be read. Try choosing it again.');
   reader.onload = e => {
     try {
-      const data = JSON.parse(e.target.result);
+      const text = e.target.result;
+      const notJson = Limits.checkJsonText(text);
+      if (notJson) throw new Error(notJson);
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (parseError) {
+        throw new Error('The file is not valid JSON. It may be cut off or edited. Export it from Hourglass again.');
+      }
       if (!data.congregation || !Array.isArray(data.publishers)) {
         throw new Error('Missing required fields: congregation and publishers.');
       }
+      const tooMany = Limits.checkJsonShape(data);
+      if (tooMany) throw new Error(tooMany);
       ExportFilter.validateExportFile(data);
       hourglassData = data;
       loadPublishers(data);
       goToStep(2);
     } catch (err) {
-      errBox.textContent = 'Invalid Hourglass export: ' + err.message;
-      errBox.classList.remove('hidden');
+      showUploadError('Invalid Hourglass export: ' + err.message);
     }
   };
   reader.readAsText(file);

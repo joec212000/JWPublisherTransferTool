@@ -36,17 +36,11 @@ fileInput.addEventListener('change', () => {
 function addFiles(fileList) {
   const err = document.getElementById('upload-error');
   err.classList.add('hidden');
-  const incoming = [...fileList];
-  const rejected = incoming.filter(file => !/\.pdf$/i.test(file.name) && file.type !== 'application/pdf');
-  if (rejected.length) {
-    err.textContent = 'Only PDF files can be read. ' + rejected.map(file => file.name).join(', ') + ' was skipped.';
+  const { accepted, problems } = Limits.checkPdfQueue(queuedFiles, [...fileList]);
+  queuedFiles.push(...accepted);
+  if (problems.length) {
+    err.innerHTML = problems.map(problem => `<p>${escapeHtml(problem)}</p>`).join('');
     err.classList.remove('hidden');
-  }
-  for (const file of incoming) {
-    if (rejected.includes(file)) continue;
-    if (!queuedFiles.some(existing => existing.name === file.name && existing.size === file.size)) {
-      queuedFiles.push(file);
-    }
   }
   renderFileList();
 }
@@ -55,7 +49,7 @@ function renderFileList() {
   const list = document.getElementById('file-list');
   list.innerHTML = queuedFiles.map((file, index) =>
     `<li class="flex items-center justify-between gap-3 bg-gray-50 rounded-lg px-3 py-2">
-      <span class="truncate">${escapeHtml(file.name)}</span>
+      <span class="truncate">${escapeHtml(file.name)} <span class="text-gray-400">&middot; ${escapeHtml(Limits.formatBytes(file.size))}</span></span>
       <button type="button" class="text-gray-400 hover:text-red-600 text-xs" data-click="removeFile" data-index="${index}">Remove</button>
     </li>`
   ).join('');
@@ -75,18 +69,29 @@ async function reviewFiles() {
   button.textContent = 'Reading PDFs…';
   try {
     const pages = [];
-    for (const file of queuedFiles) pages.push(...await extractPages(file));
+    const failed = [];
+    for (const file of queuedFiles) {
+      try {
+        pages.push(...await extractPages(file, Limits.LIMITS.pdfMaxPagesTotal - pages.length));
+      } catch (error) {
+        failed.push(`${file.name} was skipped because ${Limits.explainPdfError(error)}`);
+      }
+    }
     model = PdfImport.parseNwsPages(pages);
     model.congregationNumber = '';
+    model.warnings = failed.concat(model.warnings);
     if (!model.publishers.length) {
-      throw new Error('No S-21 or Person Information sheet was found in those PDFs.');
+      const reasons = model.warnings.map(escapeHtml).map(text => `<p>${text}</p>`).join('');
+      const error = new Error('No S-21 or Person Information sheet was found in those PDFs.');
+      error.detailHtml = reasons;
+      throw error;
     }
     renderReview();
     document.getElementById('step-upload').classList.add('hidden');
     document.getElementById('step-review').classList.remove('hidden');
     window.scrollTo(0, 0);
   } catch (error) {
-    err.textContent = error.message || 'Could not read those PDFs.';
+    err.innerHTML = `<p>${escapeHtml(error.message || 'Could not read those PDFs.')}</p>${error.detailHtml || ''}`;
     err.classList.remove('hidden');
   } finally {
     button.disabled = queuedFiles.length === 0;
@@ -94,9 +99,17 @@ async function reviewFiles() {
   }
 }
 
-async function extractPages(file) {
+function makeError(name, message) {
+  const error = new Error(message);
+  error.name = name;
+  return error;
+}
+
+async function extractPages(file, pagesLeft) {
   const data = new Uint8Array(await file.arrayBuffer());
+  if (!Limits.looksLikePdf(data)) throw makeError('InvalidPDFException', 'not a PDF');
   const pdfjs = await pdfjsReady;
+  const deadline = Date.now() + Limits.LIMITS.pdfReadTimeoutMs;
   // Text only: no scripting, no WebAssembly image decoders, no font loading.
   const task = pdfjs.getDocument({
     data,
@@ -108,7 +121,17 @@ async function extractPages(file) {
   const pages = [];
   try {
     const doc = await task.promise;
+    const perFile = Limits.LIMITS.pdfMaxPagesPerFile;
+    if (doc.numPages > perFile) {
+      throw makeError('TooManyPages', `it has ${doc.numPages} pages, more than the ${perFile} this tool reads from one file.`);
+    }
+    if (doc.numPages > pagesLeft) {
+      throw makeError('TooManyPages', `the PDFs together have too many pages (the limit is ${Limits.LIMITS.pdfMaxPagesTotal}). Do this one in a second batch.`);
+    }
     for (let number = 1; number <= doc.numPages; number++) {
+      if (Date.now() > deadline) {
+        throw makeError('ReadTimeout', `it took longer than ${Limits.LIMITS.pdfReadTimeoutMs / 1000} seconds to read.`);
+      }
       const page = await doc.getPage(number);
       const viewport = page.getViewport({ scale: 1 });
       const content = await page.getTextContent();
@@ -144,28 +167,61 @@ function renderReview() {
     `${pubs.length} publisher${pubs.length === 1 ? '' : 's'} · ${reportCount} field service report${reportCount === 1 ? '' : 's'}. ` +
     'An S-21 and a person sheet with the same name were merged. Check the months before you download.';
 
-  const warningBox = document.getElementById('warning-box');
-  const notes = [];
-  for (const warning of model.warnings) notes.push(warning);
-  for (const pub of pubs) for (const warning of pub.warnings) notes.push(`${pub.firstname} ${pub.lastname}: ${warning}`);
-  if (notes.length) {
-    warningBox.classList.remove('hidden');
-    warningBox.innerHTML = notes.map(note => `<p>${escapeHtml(note)}</p>`).join('');
-  } else {
-    warningBox.classList.add('hidden');
-    warningBox.innerHTML = '';
-  }
+  const review = PdfImport.reviewNotes(model);
+  renderReviewNotes(review);
+  const notesByPublisher = new Map(review.publishers.map(entry => [entry.index, entry.notes]));
 
-  document.getElementById('publisher-cards').innerHTML = pubs.map((pub, index) => publisherCard(pub, index)).join('');
+  document.getElementById('publisher-cards').innerHTML = pubs.map((pub, index) => publisherCard(pub, index, notesByPublisher.get(index))).join('');
 }
 
-function publisherCard(pub, index) {
+function noteItem(note) {
+  const mark = note.severity === 'check'
+    ? '<span class="font-semibold text-amber-800">Check:</span>'
+    : '<span class="font-semibold text-gray-500">Note:</span>';
+  return `<li>${mark} ${escapeHtml(note.text)}</li>`;
+}
+
+function renderReviewNotes(review) {
+  const box = document.getElementById('warning-box');
+  if (!review.general.length && !review.publishers.length) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  const heading = review.checkCount
+    ? `Check ${review.checkCount === 1 ? 'this' : 'these'} before you download`
+    : 'A few things to know before you download';
+  const counts = [
+    review.checkCount ? `${review.checkCount} to check` : '',
+    review.noteCount ? `${review.noteCount} for your information` : '',
+  ].filter(Boolean).join(' · ');
+  const general = review.general.length
+    ? `<div><p class="font-medium text-amber-900 mb-1">About the files</p>
+        <ul class="list-disc pl-5 space-y-1">${review.general.map(noteItem).join('')}</ul></div>`
+    : '';
+  const people = review.publishers.map(entry => `
+    <div>
+      <p class="font-medium text-amber-900 mb-1"><a href="#pub-${entry.index}" class="underline hover:no-underline">${escapeHtml(entry.name)}</a></p>
+      <ul class="list-disc pl-5 space-y-1">${entry.notes.map(noteItem).join('')}</ul>
+    </div>`).join('');
+  box.classList.remove('hidden');
+  box.innerHTML = `
+    <p class="text-base font-semibold text-amber-900">${escapeHtml(heading)}</p>
+    <p class="text-xs text-amber-800 mb-3">${escapeHtml(counts)}. None of these stop the download. Fix what you can in the forms below.</p>
+    <div class="space-y-3">${general}${people}</div>`;
+}
+
+function publisherCard(pub, index, notes) {
+  const checks = (notes || []).filter(note => note.severity === 'check').length;
+  const badge = checks
+    ? `<span class="text-xs font-medium text-amber-800 bg-amber-100 rounded-full px-2 py-0.5">${checks} to check</span>`
+    : '';
   const included = pub.reports.filter(report => report.include).length;
   const sources = (pub.sources || []).join(' · ');
   return `
-    <article class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+    <article id="pub-${index}" class="bg-white rounded-xl shadow-sm border ${checks ? 'border-amber-300' : 'border-gray-200'} p-6">
       <div class="flex flex-wrap items-baseline justify-between gap-2 mb-4">
-        <h3 class="text-base font-semibold text-gray-900">${escapeHtml(pub.lastname)}, ${escapeHtml(pub.firstname)}</h3>
+        <h3 class="text-base font-semibold text-gray-900">${escapeHtml(pub.lastname)}, ${escapeHtml(pub.firstname)} ${badge}</h3>
         <span class="text-xs text-gray-400">${included} report${included === 1 ? '' : 's'}${sources ? ' · ' + escapeHtml(sources) : ''}</span>
       </div>
       <div class="grid sm:grid-cols-3 gap-3">
